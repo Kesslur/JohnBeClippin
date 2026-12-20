@@ -10,6 +10,31 @@
     <SolidColorBrush x:Key="Accent" Color="#BAA6FF"/>
     <SolidColorBrush x:Key="Mint" Color="#6ADDB7"/>
     <SolidColorBrush x:Key="Rule" Color="#303139"/>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="10"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+              <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb MinHeight="24">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb"><Border Background="#565464" CornerRadius="3" Margin="2,0"/></ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+              <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="FolderMark" TargetType="Path">
+      <Setter Property="Stroke" Value="#C0C1CE"/><Setter Property="StrokeThickness" Value="1.5"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Data" Value="M1 3 Q1 2 2 2 H7 L9 4 H16 Q17 4 17 5 V14 Q17 15 16 15 H2 Q1 15 1 14 Z M1 6.5 H17"/>
+    </Style>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="Background" Value="#2B2C35"/>
@@ -85,7 +110,7 @@
         </StackPanel>
         <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="Folder" Style="{StaticResource Quiet}">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Symbol}"/><TextBlock Text="Clips folder"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource FolderMark}" Margin="0,0,9,0"/><TextBlock Text="Clips folder"/></StackPanel>
           </Button>
           <Button x:Name="Location" Style="{StaticResource Quiet}" FontFamily="Segoe MDL2 Assets" Content="&#xE713;" FontSize="16" ToolTip="Change the clips folder" AutomationProperties.Name="Change clips folder"/>
           <Border Background="#363740" Width="1" Height="19" Margin="9,0"/>

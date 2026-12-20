@@ -158,14 +158,14 @@ namespace JohnClipper
                 go.VerticalAlignment = VerticalAlignment.Center;
                 DockPanel.SetDock(go,Dock.Right);
                 row.Children.Add(go);
-                var folder = Button("\uE8B7", () => Browse(File.Exists(clip.MainMp3) ? clip.MainMp3 : clip.Folder),"Quiet");
-                folder.FontFamily = new FontFamily("Segoe MDL2 Assets");
-                folder.FontSize = 17;
+                var folder = Button("", () => Browse(File.Exists(clip.MainMp3) ? clip.MainMp3 : clip.Folder),"Quiet");
+                folder.Content = new System.Windows.Shapes.Path { Style = Style("FolderMark") };
                 folder.ToolTip = "Show in folder";
                 folder.Margin = new Thickness(4,0,7,0);
                 DockPanel.SetDock(folder,Dock.Right);
                 row.Children.Add(folder);
-                var play = Button("\uE768", () => PlayClip(clip));
+                var play = new Button { Content = "\uE768" };
+                play.Click += delegate { PlayClip(clip, play); };
                 play.Width = play.Height = 38;
                 play.FontFamily = new FontFamily("Segoe MDL2 Assets");
                 play.Padding = new Thickness(0);

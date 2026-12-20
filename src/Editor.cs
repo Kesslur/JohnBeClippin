@@ -29,18 +29,19 @@ namespace JohnClipper
             if (playTimer != null) { playTimer.Stop(); playTimer = null; }
             if (player != null) { player.Stop(); player.Dispose(); player = null; }
             if (stream != null) { stream.Dispose(); stream = null; }
-            if (playing != null) { playing.Content = "Preview"; playing = null; }
+            if (playing != null) { playing.Content = currentPreview == null ? "Preview" : "\uE768"; playing = null; }
             currentPreview = null;
         }
 
-        void PlayClip(Clip clip)
+        void PlayClip(Clip clip, Button control)
         {
             if (currentPreview == clip.Folder) { StopPreview(); return; }
             try
             {
                 var data = Clips.ReadWave(clip.Tracks[0]);
                 int start = Clips.AutoStart(data);
-                Play(Clips.Selection(data,start,Math.Min(Clips.Limit,data.Length / 2 - start)),null);
+                Play(Clips.Selection(data,start,Math.Min(Clips.Limit,data.Length / 2 - start)),control);
+                control.Content = "\uE71A";
                 currentPreview = clip.Folder;
             }
             catch (Exception e) { Toast(e.Message); }

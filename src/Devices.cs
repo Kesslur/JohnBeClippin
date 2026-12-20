@@ -14,7 +14,7 @@ namespace JohnClipper
     {
         public int Pid;
         public string Name;
-        public bool Active;
+        public bool Active, Opening;
     }
 
     // The COM callback never inspects or retains the borrowed session pointer.

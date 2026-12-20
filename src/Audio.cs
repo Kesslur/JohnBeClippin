@@ -337,7 +337,7 @@ namespace JohnClipper
             retired.RemoveAll(c => !c.Buffer.HasSignal(now - (Seconds + 1) * History.Rate));
             foreach (AudioApp a in current)
             {
-                if (!a.Active || a.Pid <= 0) continue;
+                if ((!a.Active && !a.Opening) || a.Pid <= 0) continue;
                 Channel c;
                 if (apps.TryGetValue(a.Pid, out c) && c.Name != a.Name)
                 {
@@ -347,7 +347,9 @@ namespace JohnClipper
                 }
                 if (!apps.TryGetValue(a.Pid, out c))
                 {
-                    c = new Channel(a.Pid, a.Name, null, Seconds, null);
+                    c = retired.FirstOrDefault(old => old.Pid == a.Pid && old.Name == a.Name && !old.Running);
+                    if (c == null) c = new Channel(a.Pid, a.Name, null, Seconds, null);
+                    else retired.Remove(c);
                     apps.Add(a.Pid, c);
                     c.Start();
                 }

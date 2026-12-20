@@ -11,6 +11,7 @@ namespace JohnClipper
         readonly Thread thread;
         volatile bool quitting;
         volatile int options;
+        int newSession;
         readonly Dispatcher dispatcher;
         readonly Action<State> changed;
 
@@ -39,6 +40,7 @@ namespace JohnClipper
 
         void Signal()
         {
+            Interlocked.Exchange(ref newSession, 1);
             if (!quitting)
                 try { wake.Set(); } catch (ObjectDisposedException) { }
         }
@@ -46,16 +48,19 @@ namespace JohnClipper
         void Scan()
         {
             SessionWatcher watcher = null;
+            var known = new HashSet<int>();
             try
             {
                 while (!quitting)
                 {
                     int flags = options;
+                    bool opening = Interlocked.Exchange(ref newSession, 0) != 0;
                     State state = new State();
                     if ((flags & 2) == 0 && watcher != null)
                     {
                         watcher.Dispose();
                         watcher = null;
+                        known.Clear();
                     }
                     if (flags != 0)
                     {
@@ -76,6 +81,15 @@ namespace JohnClipper
                                 }
                                 catch (Exception) { /* Polling still works without notifications. */ }
                                 state.Apps = Devices.Apps();
+                                // Session creation precedes the active flag on Windows.
+                                // Arm a new stream immediately, before the first sound.
+                                var current = new HashSet<int>();
+                                foreach (var app in state.Apps)
+                                {
+                                    app.Opening = opening && !known.Contains(app.Pid);
+                                    current.Add(app.Pid);
+                                }
+                                known = current;
                             }
                         }
                         catch (Exception e) { state.Error = e.Message; }
@@ -84,8 +98,7 @@ namespace JohnClipper
                     }
                     // Session creation wakes immediately. Periodic reconciliation
                     // handles expired sessions, endpoint changes and reconnection.
-                    if (wake.WaitOne(flags == 0 ? Timeout.Infinite : 2000) && !quitting)
-                        Thread.Sleep(48);
+                    wake.WaitOne(flags == 0 ? Timeout.Infinite : opening ? 90 : 2000);
                 }
             }
             finally
@@ -98,7 +111,7 @@ namespace JohnClipper
         public void Dispose()
         {
             quitting = true;
-            wake.Set();
+            try { wake.Set(); } catch (ObjectDisposedException) { }
             thread.Join(600);
         }
     }

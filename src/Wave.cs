@@ -21,6 +21,7 @@ namespace JohnClipper
         static readonly Brush Green = ColorOf(109,223,186);
         static readonly Brush Selection = ColorOf(56,46,84);
         readonly int[] peaks = new int[119];
+        readonly int[] last = new int[119];
         readonly int[] read = new int[1];
         double fill, level;
         int frames, anchor, originStart, originEnd, drag;
@@ -31,10 +32,14 @@ namespace JohnClipper
         {
             Array.Clear(peaks, 0, peaks.Length);
             int count = recorder.Seconds * History.Rate;
-            fill = recorder.Paused ? 0 : Math.Min(1, (double)(now - recorder.Since) / count);
+            double filled = recorder.Paused ? 0 : Math.Min(1, (double)(now - recorder.Since) / count);
             if (recorder.Pc != null) recorder.Pc.Buffer.Peaks(now - count, count, peaks);
             if (recorder.Mic != null) recorder.Mic.Buffer.Peaks(now - count, count, peaks);
-            InvalidateVisual();
+            bool dirty = filled != fill;
+            fill = filled;
+            for (int i = 0; i < peaks.Length; i++)
+                if (peaks[i] != last[i]) { dirty = true; last[i] = peaks[i]; }
+            if (dirty) InvalidateVisual();
         }
 
         public void Meter(Channel channel, long now)
