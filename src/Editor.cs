@@ -35,7 +35,7 @@ namespace JohnBeClippin
         Wave detail;
         TextBlock detailTime;
         int detailStart;
-        TextBlock range, duration, rulerMid, rulerEnd, exportName;
+        TextBlock range, duration, rulerStart, rulerMid, rulerEnd, exportName;
         Button preview, export;
         Slider length;
         int selectionFrames;
@@ -54,6 +54,7 @@ namespace JohnBeClippin
                         lane.Source = null;
                     }
             if (detail != null) detail.CancelDrag();
+            timeline = fineView = null;
             selectionFrames = 0;
             selected = null;
             lanes = null;
@@ -131,7 +132,8 @@ namespace JohnBeClippin
             trackLabel.FontWeight = FontWeights.SemiBold;
             heading.Children.Add(trackLabel);
             var ruler = new Grid();
-            ruler.Children.Add(Text("0s",true));
+            rulerStart = Text("0s",true);
+            ruler.Children.Add(rulerStart);
             rulerMid = Text("",true);
             rulerMid.HorizontalAlignment = HorizontalAlignment.Center;
             ruler.Children.Add(rulerMid);
@@ -194,7 +196,7 @@ namespace JohnBeClippin
                 solo.Visibility = Show(lanes.Length > 1);
                 if (lanes.Length == 1) btn.Width = 177;
                 var wave = lane.Wave = new Wave {
-                    Tint = tint, Chosen = delegate { btn.Focus(); FocusLane(lane); },
+                    Tint = tint, Scrolled = ScrollTimeline, Chosen = delegate { btn.Focus(); FocusLane(lane); },
                     Edited = delegate { SetRange(lane.Wave.Start, lane.Wave.End); },
                     Margin = new Thickness(0,3,0,3)
                 };
@@ -220,14 +222,11 @@ namespace JohnBeClippin
             panel.Children.Add(detailTime);
             detail = new Wave { Height = lanes.Length > 2 ? 72 : 100, Margin = new Thickness(9,5,9,0),
                 Visibility = Visibility.Collapsed, Chosen = () => selected.Label.Focus(),
-                Edited = () => SetRange(detailStart + detail.Start,detailStart + detail.End) };
+                Scrolled = ScrollTimeline,
+                Edited = () => SetRange(detailStart + detail.Start,detailStart + detail.End,true) };
             root.RegisterName("Detail",detail);
             panel.Children.Add(detail);
-            var hint = Text(lanes.Length == 1 ? "Drag the highlight to move it or either edge to trim." :
-                "Check tracks to mix them. Use Solo to hear one track. Drag the edges to trim.",true);
-            hint.TextWrapping = TextWrapping.Wrap;
-            hint.Margin = new Thickness(9,10,0,0);
-            panel.Children.Add(hint);
+            BuildZoomTools(panel);
 
             BuildTools(root);
             LoadTracks();
@@ -274,7 +273,7 @@ namespace JohnBeClippin
                 if (selected == null || updating) return;
                 int count = Math.Min((int)Math.Round(length.Value * History.Rate),frames);
                 int start = Math.Min(selected.Wave.Start,frames-count);
-                SetRange(start,start+count);
+                SetRange(start,start+count,true);
             };
             var later = Button("+ 0.1s",()=>Shift(4410));
             var earlier = Button("− 0.1s",()=>Shift(-4410));
@@ -375,8 +374,9 @@ namespace JohnBeClippin
                     lane.Included = imported || lane == selected ||
                         (editing.Requested == null && selected.Pc && lane.Mic);
                 }
-                rulerMid.Text = (frames/88200.0).ToString("0.##") + "s";
-                rulerEnd.Text = (frames/44100.0).ToString("0.##") + "s";
+                timeline = new TimelineView(frames);
+                fineView = new TimelineView(DetailFrames);
+                UpdateRuler();
                 updating = true;
                 length.Minimum = Math.Min(.1,frames/44100.0);
                 length.Maximum = Math.Min(4.9,frames/44100.0);
@@ -506,10 +506,10 @@ namespace JohnBeClippin
             if (selected == null) return;
             var wave = selected.Wave;
             int distance = Math.Max(-wave.Start,Math.Min(frames-wave.End,amount));
-            SetRange(wave.Start+distance,wave.End+distance);
+            SetRange(wave.Start+distance,wave.End+distance,true);
         }
 
-        void SetRange(int start, int end)
+        void SetRange(int start, int end, bool reveal = false)
         {
             // Full playback can keep running while the user adjusts the cut.
             if (playback != null && playback.Control == preview) StopPreview();
@@ -518,6 +518,7 @@ namespace JohnBeClippin
                 if (!lane.Wave.HasPeaks) continue;
                 lane.Wave.SetSelection(start,end);
             }
+            if (reveal && timeline.Reveal(start,end)) DrawTimeline();
             if (detail != null && frames > TrackOverview.FineTrimThreshold)
             {
                 if (detailStart < 0 || start < detailStart || end > detailStart + DetailFrames)
@@ -525,11 +526,12 @@ namespace JohnBeClippin
                     if (lanes.Length == 1) selected.Row.Height = 90;
                     detail.Tint = selected.Wave.Tint;
                     detailStart = Math.Max(0, Math.Min(frames - DetailFrames, (start + end - DetailFrames) / 2));
-                    detail.Detail(selected.Source,detailStart,DetailFrames);
-                    detailTime.Text = String.Format("Fine trim   ·   {0:0.00}s – {1:0.00}s",
-                        detailStart/44100.0, (detailStart + DetailFrames)/44100.0) + (lanes.Length > 1 ? "   ·   " + selected.Title : "");
+                    fineView.Reset();
+                    DrawFineView();
                     detailTime.Visibility = detail.Visibility = Visibility.Visible;
+                    if (playback != null) UpdatePlayhead();
                 }
+                else if (fineView.Reveal(start-detailStart,end-detailStart)) DrawFineView();
                 detail.SetSelection(start - detailStart,end - detailStart);
             }
             if (selectionFrames != end - start)
@@ -538,9 +540,9 @@ namespace JohnBeClippin
                 updating = true;
                 length.Value = selectionFrames/44100.0;
                 updating = false;
-                duration.Text = String.Format("{0:0.00}s  /  4.90s",length.Value);
+                duration.Text = String.Format("{0:0.000}s  /  4.90s",length.Value);
             }
-            range.Text = String.Format("Selection   {0:0.00}s  –  {1:0.00}s",start/44100.0,end/44100.0);
+            range.Text = String.Format("Selection   {0:0.000}s  –  {1:0.000}s",start/44100.0,end/44100.0);
         }
 
         async void Export()

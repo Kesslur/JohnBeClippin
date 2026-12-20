@@ -470,6 +470,9 @@ internal static class UiProbe
             playWhileEditing.Advance(History.Rate);
             Until(() => !playWhileEditing.Stopped && lanes.All(l => l.Playhead == History.Rate),
                 "Full playback continues while moving the trim handles");
+            lanes[2].Wheel(0,1920,false);
+            Check(lanes.All(l => l.ViewFrames == History.Rate/4 && l.Start == begin && l.End-l.Start == 77175),
+                "Zoomed view can be narrower than the selection without shortening the export");
             var export = (Button)editor.FindName("Export");
             export.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ticks = 0;
@@ -480,7 +483,7 @@ internal static class UiProbe
             Dispatcher.PushFrame(wait);
             progress.Stop();
             var cut = new FileInfo(Directory.GetFiles(clip.Folder,"App - Discord - cut *.mp3").Single());
-            Check(cut.Length > 34000 && cut.Length < 39000, "Export trimmed application MP3");
+            Check(cut.Length > 34000 && cut.Length < 39000, "Export trimmed application MP3 while zoomed");
             Check(sounds == 2,"Manual soundboard exports do not play the recording cue");
             string other = Path.Combine(folder,"Studio sample.wav");
             Clips.WriteWave(other,speech);
@@ -560,6 +563,17 @@ internal static class UiProbe
             Until(() => wave.Playhead == 20*History.Rate && detail.Playhead == 6*History.Rate,
                 "Detail and overview agree on the same absolute playback time");
             Snap(window,"detail");
+            detail.Wheel(detail.ActualWidth/2,480,false);
+            Check(detail.ViewStart == History.Rate*9/2 && detail.ViewFrames == 3*History.Rate &&
+                wave.ViewFrames == three.Length/2 && detail.Playhead == 6*History.Rate,
+                "Zooming fine trim keeps overview, selection and preview intact");
+            wave.Wheel(wave.ActualWidth*20/36,240,false);
+            Check(wave.ViewFrames == 18*History.Rate && detail.ViewFrames == 3*History.Rate &&
+                wave.Start == 19*History.Rate && wave.End == 21*History.Rate-4410,
+                "Independent overview zoom on a long import");
+            ((Button)editor.FindName("ZoomFit")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(wave.ViewStart == 0 && wave.ViewFrames == three.Length/2 && detail.ViewStart == 0 &&
+                detail.ViewFrames == 12*History.Rate && !detailed.Stopped,"Fit restores both zoom levels");
             for (int j = 0; j < 15; j++) shell.OpenClip(j%2 == 0 ? other : output);
             shell.OpenClip(clip.Folder);
             Until(() => detailed.Stopped,"Opening another clip cancels playback");

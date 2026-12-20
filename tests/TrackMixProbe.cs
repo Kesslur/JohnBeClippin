@@ -79,6 +79,43 @@ internal static class TrackMixProbe
         Reject<ArgumentOutOfRangeException>(() => TrackMix.Cut(solo, Int32.MaxValue, 2));
     }
 
+    static void Zoom(string folder)
+    {
+        const int rate = History.Rate, bars = TrackOverview.Bars;
+        const int frames = 30 * rate, span = rate / 4;
+        int start = 22 * rate + 17;
+        var audio = new short[frames * 2];
+        audio[0] = Int16.MinValue;
+        audio[audio.Length-1] = Int16.MaxValue;
+        var expected = new int[bars];
+        for (int bar = 0; bar < bars; bar++)
+        {
+            // One hit at the center of each non-silent bar, about 2 ms apart.
+            int frame = start + (2 * bar + 1) * span / (2 * bars);
+            expected[bar] = bar % 3 == 0 ? 0 : 1200 + 119 * bar;
+            audio[frame*2 + bar%2] = (short)-expected[bar];
+        }
+        string path = Path.Combine(folder,"Zoom.wav");
+        Clips.WriteWave(path,audio);
+        var track = new TrackOverview(path,CancellationToken.None);
+        var peaks = new int[bars];
+        using (File.Open(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+        {
+            track.DetailPeaks(start,span,peaks);
+            Check(peaks.SequenceEqual(expected),"Resolve individual hits without reopening the 30-second WAV");
+            track.DetailPeaks(0,span,peaks);
+            Check(peaks.First() == 32768 && peaks.Skip(1).All(p => p == 0),"Zoom at the first sample");
+            track.DetailPeaks(frames-span,span,peaks);
+            Check(peaks.Last() == 32767 && peaks.Take(bars-1).All(p => p == 0),"Zoom at the last sample");
+            track.DetailPeaks(rate,frames-2*rate,peaks);
+            Check(peaks.Max() == expected.Max(),"Keep peaks in wide zoomed views");
+            track.DetailPeaks(0,frames,peaks);
+            Check(peaks.SequenceEqual(track.Peaks),"Reset zoom to the exact overview");
+        }
+        Reject<ArgumentOutOfRangeException>(() => track.DetailPeaks(-1,span,peaks));
+        Reject<ArgumentOutOfRangeException>(() => track.DetailPeaks(frames-span+1,span,peaks));
+    }
+
     static void Timeline(string folder)
     {
         var rng = new Random(191);
@@ -106,9 +143,9 @@ internal static class TrackMixProbe
         Check(Full(new[] { imported, native }, frames).SequenceEqual(full), "Order independence");
         Check(imported.Frames == shorter && native.Frames == frames, "Real lengths remain unchanged");
         var peaks = new int[TrackOverview.Bars];
+        foreach (int width in new[] { 119, History.Rate / 4, 12 * History.Rate })
         foreach (int start in new[] { 0, 17, shorter - 29, shorter, frames })
         {
-            int width = 12 * History.Rate;
             imported.DetailPeaks(start,width,peaks);
             int i = 2*start;
             for (int bar = 0; bar < peaks.Length; bar++)
@@ -159,8 +196,9 @@ internal static class TrackMixProbe
         try
         {
             Levels(folder);
+            Zoom(folder);
             Timeline(folder);
-            Console.WriteLine("Track mixing passed: levels, 64 cuts, uneven imports, odd reads, stale files and disposal.");
+            Console.WriteLine("Track mixing passed: levels, cached zoom, 64 cuts, uneven imports, odd reads, stale files and disposal.");
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }

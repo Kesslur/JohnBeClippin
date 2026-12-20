@@ -34,6 +34,9 @@ namespace JohnBeClippin
         public Brush Tint = Purple;
         public Action Chosen;
         public Action Edited;
+        internal Action<Wave,double,int,bool> Scrolled;
+        internal int ViewStart { get; private set; }
+        internal int ViewFrames { get; private set; }
 
         public void Live(Recorder recorder, long now)
         {
@@ -61,19 +64,44 @@ namespace JohnBeClippin
         public void Load(TrackOverview track, int timeline = 0)
         {
             frames = Math.Max(timeline,track.Frames);
-            if (frames > track.Frames) track.DetailPeaks(0,frames,peaks);
-            else Array.Copy(track.Peaks, peaks, peaks.Length);
             Start = track.SuggestedStart;
             End = Math.Min(frames, Start + Clips.Limit);
-            PrepareEditor();
+            SetView(track,0,frames);
         }
 
-        internal void Detail(TrackOverview source, int offset, int count)
+        internal void Detail(TrackOverview source, int offset, int total, int first, int count)
         {
-            source.DetailPeaks(offset,count,peaks);
-            frames = count;
+            frames = total;
             IsSelected = true;
+            SetView(source,first,count,offset);
+        }
+
+        // Keep edits and playback in sample frames. Only the mapping between
+        // the waveform and the mouse changes when the user zooms or pans.
+        internal void SetView(TrackOverview source, int first, int count, int offset = 0)
+        {
+            ViewStart = first;
+            ViewFrames = count;
+            source.DetailPeaks(offset + first,count,peaks);
             PrepareEditor();
+            if (Playhead >= 0) ShowPosition(Playhead);
+        }
+
+        double FrameAt(double x) { return ViewStart + x * ViewFrames / ActualWidth; }
+        double PixelAt(int frame) { return ActualWidth * (frame - ViewStart) / ViewFrames; }
+        bool InView(int frame) { return frame >= ViewStart && frame <= ViewStart + ViewFrames; }
+
+        protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
+        {
+            if (Scrolled == null || frames <= 0 || ActualWidth < 1) return;
+            e.Handled = true;
+            Wheel(e.GetPosition(this).X,e.Delta,(Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+        }
+
+        internal void Wheel(double x, int delta, bool pan)
+        {
+            if (drag != Drag.None || Scrolled == null || ActualWidth < 1 || frames <= 0 || delta == 0) return;
+            Scrolled(this,Math.Max(0,Math.Min(1,x / ActualWidth)),delta,pan);
         }
 
         // Retain the bright waveform behind a moving clip. A drag changes
@@ -102,8 +130,11 @@ namespace JohnBeClippin
             End = end;
             double w = ActualWidth, h = ActualHeight;
             if (w < 1 || h < 1 || frames == 0) return;
-            double left = w * start / frames, right = w * end / frames;
+            double left = Math.Max(0,Math.Min(w,PixelAt(start)));
+            double right = Math.Max(0,Math.Min(w,PixelAt(end)));
             selection.Rect = new Rect(left,0,right-left,h);
+            leftGrip.Opacity = InView(start) ? 1 : 0;
+            rightGrip.Opacity = InView(end) ? 1 : 0;
             leftGrip.Offset = new Vector(Math.Max(2,left),0);
             rightGrip.Offset = new Vector(Math.Min(w-2,right),0);
         }
@@ -135,7 +166,7 @@ namespace JohnBeClippin
         internal void ShowPosition(int frame)
         {
             Playhead = frame < 0 || frame > frames || frames == 0 ? -1 : frame;
-            if (Playhead < 0 || ActualWidth < 1 || ActualHeight < 1)
+            if (!InView(Playhead) || ActualWidth < 1 || ActualHeight < 1)
             {
                 if (marker != null) marker.Opacity = 0;
                 return;
@@ -165,7 +196,7 @@ namespace JohnBeClippin
                     dc.DrawGeometry(MarkerColor,null,pointer);
                 }
             }
-            marker.Offset = new Vector(Math.Max(1,Math.Min(ActualWidth-1,ActualWidth*frame/frames)),0);
+            marker.Offset = new Vector(Math.Max(1,Math.Min(ActualWidth-1,PixelAt(frame))),0);
             marker.Opacity = 1;
         }
 
@@ -234,9 +265,10 @@ namespace JohnBeClippin
         bool NearHandle(double position)
         {
             // Always leave the middle of even a narrow selection draggable.
-            double radius = 7.0 * frames / ActualWidth;
+            double radius = 7.0 * ViewFrames / ActualWidth;
             if (position > Start && position < End) radius = Math.Min(radius,(End-Start)*.25);
-            return Math.Min(Math.Abs(position-Start),Math.Abs(position-End)) <= radius;
+            return (InView(Start) && Math.Abs(position-Start) <= radius) ||
+                   (InView(End) && Math.Abs(position-End) <= radius);
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -250,11 +282,12 @@ namespace JohnBeClippin
         internal void BeginDrag(double x)
         {
             CancelDrag();
-            anchor = x * frames / ActualWidth;
+            anchor = FrameAt(x);
             originStart = Start;
             originEnd = End;
             if (NearHandle(anchor))
-                drag = Math.Abs(anchor - Start) < Math.Abs(anchor - End) ? Drag.Left : Drag.Right;
+                drag = InView(Start) && (!InView(End) || Math.Abs(anchor - Start) < Math.Abs(anchor - End))
+                    ? Drag.Left : Drag.Right;
             else
             {
                 drag = Drag.Body;
@@ -271,7 +304,7 @@ namespace JohnBeClippin
             if (drag == Drag.None || ActualWidth < 1) return;
             // Preserve the grab offset, including on either side of a handle.
             // Clamp the range, not the pointer, so both ends stay reachable.
-            double delta = x * frames / ActualWidth - anchor;
+            double delta = FrameAt(x) - anchor;
             int shift = (int)Math.Round(Math.Max(-frames, Math.Min(frames,delta)));
             int min = Math.Min(History.Rate / 10, frames);
             int start, end;
@@ -340,7 +373,7 @@ namespace JohnBeClippin
             if (frames <= 0 || ActualWidth < 1) return;
             double x = e.GetPosition(this).X;
             if (IsMouseCaptured) QueueDrag(x);
-            else Cursor = NearHandle(x * frames / ActualWidth) ? Cursors.SizeWE : Cursors.Hand;
+            else Cursor = NearHandle(FrameAt(x)) ? Cursors.SizeWE : Cursors.Hand;
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

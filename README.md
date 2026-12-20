@@ -2,7 +2,7 @@
 
 A portable audio replay recorder for Windows 11 x64. Save the last 1–300 seconds of PC audio with one shortcut, then mix the apps and microphone tracks you want for your Discord Soundboard.
 
-[Download JohnBeClippin.exe from Releases](https://github.com/Kesslur/JohnBeClippin/releases/latest)
+[Download JohnBeClippin.exe from Releases](https://github.com/Kesslur/JohnBeClippin-Releases/releases/latest)
 
 ## Record your first clip
 
@@ -27,11 +27,12 @@ The play button beside a recent clip plays the full recording and shows progress
 - **You · Mic** controls your voice independently. A recording with system and microphone audio starts with both checked. The saved **Full mix** stays on disk for quick playback.
 - **PC audio** already includes your apps. Checking Discord or a game switches off PC audio to avoid doubling. Check as many apps as you want. Switching PC audio back on clears the individual apps. Your mic stays as you set it.
 - **Play** starts the checked tracks at the beginning and continues to the end. You can adjust the selection as you listen.
-- For recordings over 30 seconds, **Fine trim** magnifies 12 seconds around the cut. Click a waveform to move there, then adjust the selection in the enlarged view.
+- Point at a sound and **scroll up** to zoom in or **scroll down** to zoom out. All tracks stay aligned. A quarter-second view lets you place the trim handles precisely. Hold **Shift** and scroll to pan, or choose **Fit** to restore the full clip. You can also use **+** and **−** to zoom around the selection.
+- For recordings over 30 seconds, **Fine trim** magnifies 12 seconds around the cut. You can zoom this waveform independently. Click a waveform to move there, then adjust the selection in the enlarged view.
 - **Preview** plays exactly the highlighted section, up to 4.9 seconds. Changing the selection stops that preview.
 - The amber line and clock follow the audio across all tracks. The fine-trim view shows the same line while playback is inside its time range. Click **Stop** to end playback.
 
-![Editor with separate Play and Preview buttons](docs/editor-idle.png)
+![Zooming and trimming a two-track clip](docs/zoom.png)
 
 ![The amber playhead follows a preview of You and Discord with PC audio and Game muted](docs/editor.png)
 
@@ -120,7 +121,7 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, synchronized trimming, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, cursor-centered wheel zoom, panning, synchronized trimming, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
 **-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
