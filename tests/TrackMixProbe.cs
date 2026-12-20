@@ -105,6 +105,20 @@ internal static class TrackMixProbe
         }
         Check(Full(new[] { imported, native }, frames).SequenceEqual(full), "Order independence");
         Check(imported.Frames == shorter && native.Frames == frames, "Real lengths remain unchanged");
+        var peaks = new int[TrackOverview.Bars];
+        foreach (int start in new[] { 0, 17, shorter - 29, shorter, frames })
+        {
+            int width = 12 * History.Rate;
+            imported.DetailPeaks(start,width,peaks);
+            int i = 2*start;
+            for (int bar = 0; bar < peaks.Length; bar++)
+            {
+                int stop = Math.Min(b.Length,2*(start + width*(bar+1)/peaks.Length));
+                int peak = 0;
+                while (i < stop) peak = Math.Max(peak,Math.Abs((int)b[i++]));
+                Check(peak == peaks[bar],"Fine trim must match exact imported peaks through padded silence");
+            }
+        }
         Check(TrackMix.Cut(solo, shorter - 1, 2).SequenceEqual(new short[] { b[b.Length-2], b[b.Length-1], 0, 0 }),
             "Partial final cut");
         Check(TrackMix.Cut(solo, shorter, 23).All(s => s == 0), "Cut within padding");

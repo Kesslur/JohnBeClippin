@@ -42,7 +42,7 @@ With a track focused, use **↑** or **↓** to focus another source, **Enter** 
 Click **Open clip** beside Recent clips, press **Ctrl+O**, or drop an audio file anywhere on the recorder. The editor opens local WAV, MP3, M4A, AAC, FLAC and WMA files up to 10 minutes long using Windows media codecs.
 
 - Select or drop multiple files to mix synchronized speakers, a stream or other separately recorded sources. The editor names each track after its file and aligns their starts at zero. Shorter tracks have silence at the end. Choose up to 16 files and 10 minutes of audio in total. Individual recordings need the same starting point.
-- Click the waveform to move the selection. Drag either end to trim, or use the length slider and the 0.1-second controls. For files over 30 seconds, **Fine trim** magnifies a 12-second window around the selection.
+- Click the waveform to center the selection, or drag the highlight to move it across all tracks. The highlight follows the latest mouse position each frame and lands where you release it. Drag either end to trim, or use the length slider and the 0.1-second controls. For files over 30 seconds, **Fine trim** magnifies a 12-second window around the selection.
 - Use **Preview** to check the cut, then **Export Soundboard MP3**. The editor selects the new MP3 in Explorer. Exports from standalone files go in **Clips folder → Exports**, leaving your source unchanged. The editor releases its decoded audio when you leave.
 - To reopen a multitrack recording, drop its entire clip folder or open an original WAV in its **Tracks** folder. The editor restores the other channels. Exports from a recording stay in that recording's folder.
 
@@ -122,4 +122,4 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 
 **-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
-**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.
+**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

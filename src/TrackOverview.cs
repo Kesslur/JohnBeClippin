@@ -44,9 +44,10 @@ namespace JohnBeClippin
                 {
                     modified = File.GetLastWriteTimeUtc(path);
                     Frames = Clips.ValidateWave(f) / 4;
-                    if (Frames > FineTrimThreshold)
-                        detailPeaks = new ushort[(Frames + PeakFrames - 1) / PeakFrames];
                 }
+                // Even a short import can share a long timeline with other tracks.
+                if (imported || Frames > FineTrimThreshold)
+                    detailPeaks = new ushort[(Frames + PeakFrames - 1) / PeakFrames];
                 var block = imported ? null : new byte[32768];
                 var pcm = importedPcm ?? new short[block.Length/2];
                 int pos = 0, last = -1;
@@ -99,10 +100,11 @@ namespace JohnBeClippin
         // Reuse that snapshot without re-decoding the file or allocating a cut.
         internal void DetailPeaks(int start, int count, int[] peaks)
         {
-            if (detailPeaks != null)
+            int limit = importedPcm == null ? Frames : ImportLimit;
+            if (detailPeaks == null || count < 1 || start < 0 || start > limit - count)
+                throw new ArgumentOutOfRangeException("start");
+            if (importedPcm == null)
             {
-                if (start < 0 || count < 1 || start > Frames - count)
-                    throw new ArgumentOutOfRangeException("start");
                 int bin = start / PeakFrames;
                 for (int bar = 0; bar < peaks.Length; bar++)
                 {
@@ -114,14 +116,25 @@ namespace JohnBeClippin
                 }
                 return;
             }
-            if (importedPcm == null || count < 1 || start < 0 || start > ImportLimit - count)
-                throw new ArgumentOutOfRangeException("start");
-            int i = start * 2;
+            // Imported tracks retain the samples. Read only partial bins at
+            // each bar's edges to preserve exact peaks, even on padded tracks.
+            int pos = start;
             for (int bar = 0; bar < peaks.Length; bar++)
             {
                 int peak = 0;
-                int end = Math.Min(Frames, start + (int)((long)count * (bar + 1) / peaks.Length)) * 2;
-                while (i < end) peak = Math.Max(peak, Math.Abs((int)importedPcm[i++]));
+                int end = Math.Min(Frames, start + (int)((long)count * (bar + 1) / peaks.Length));
+                while (pos < end)
+                {
+                    int bin = pos / PeakFrames;
+                    int stop = Math.Min(end,(bin + 1) * PeakFrames);
+                    if (detailPeaks[bin] > peak)
+                    {
+                        if (stop - pos == PeakFrames) peak = detailPeaks[bin];
+                        else for (int i = pos * 2; i < stop * 2; i++)
+                            peak = Math.Max(peak, Math.Abs((int)importedPcm[i]));
+                    }
+                    pos = stop;
+                }
                 peaks[bar] = peak;
             }
         }

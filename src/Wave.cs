@@ -23,7 +23,11 @@ namespace JohnBeClippin
         readonly int[] last = new int[TrackOverview.Bars];
         readonly int[] read = new int[1];
         double fill, level;
-        int frames, anchor, originStart, originEnd, drag;
+        int frames, originStart, originEnd;
+        enum Drag { None, Left, Right, Body }
+        Drag drag;
+        double anchor, pendingX;
+        bool movePending;
         public int Start, End;
         public bool IsSelected;
         public bool HasPeaks { get { return frames > 0; } }
@@ -61,8 +65,7 @@ namespace JohnBeClippin
             else Array.Copy(track.Peaks, peaks, peaks.Length);
             Start = track.SuggestedStart;
             End = Math.Min(frames, Start + Clips.Limit);
-            Cursor = Cursors.Hand;
-            InvalidateVisual();
+            PrepareEditor();
         }
 
         internal void Detail(TrackOverview source, int offset, int count)
@@ -70,7 +73,39 @@ namespace JohnBeClippin
             source.DetailPeaks(offset,count,peaks);
             frames = count;
             IsSelected = true;
-            Cursor = Cursors.Hand;
+            PrepareEditor();
+        }
+
+        // Retain the bright waveform behind a moving clip. A drag changes
+        // three coordinates per track, without rebuilding any peak drawings.
+        readonly VisualCollection visuals;
+        DrawingVisual highlight, leftGrip, rightGrip;
+        RectangleGeometry selection;
+
+        void PrepareEditor()
+        {
+            if (highlight == null)
+            {
+                selection = new RectangleGeometry();
+                visuals.Add(highlight = new DrawingVisual { Clip = selection });
+                visuals.Add(leftGrip = new DrawingVisual());
+                visuals.Add(rightGrip = new DrawingVisual());
+                Unloaded += delegate { CancelDrag(); };
+                Cursor = Cursors.Hand;
+            }
+            InvalidateVisual();
+        }
+
+        internal void SetSelection(int start, int end)
+        {
+            Start = start;
+            End = end;
+            double w = ActualWidth, h = ActualHeight;
+            if (w < 1 || h < 1 || frames == 0) return;
+            double left = w * start / frames, right = w * end / frames;
+            selection.Rect = new Rect(left,0,right-left,h);
+            leftGrip.Offset = new Vector(Math.Max(2,left),0);
+            rightGrip.Offset = new Vector(Math.Min(w-2,right),0);
         }
 
         public bool IsMeter;
@@ -82,14 +117,14 @@ namespace JohnBeClippin
         internal static readonly Brush MarkerColor = ColorOf(255,195,98);
         internal int Playhead { get; private set; }
 
-        public Wave() { Playhead = -1; }
-
-        protected override int VisualChildrenCount { get { return marker == null ? 0 : 1; } }
-        protected override Visual GetVisualChild(int index)
+        public Wave()
         {
-            if (index != 0 || marker == null) throw new ArgumentOutOfRangeException("index");
-            return marker;
+            visuals = new VisualCollection(this);
+            Playhead = -1;
         }
+
+        protected override int VisualChildrenCount { get { return visuals.Count; } }
+        protected override Visual GetVisualChild(int index) { return visuals[index]; }
 
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
         {
@@ -108,7 +143,7 @@ namespace JohnBeClippin
             if (marker == null)
             {
                 marker = new DrawingVisual();
-                AddVisualChild(marker);
+                visuals.Add(marker);
             }
             if (markerHeight != ActualHeight)
             {
@@ -145,110 +180,181 @@ namespace JohnBeClippin
                     dc.DrawRoundedRectangle(i < level * n ? Green : Dark, null, new Rect(i*w/n, 2, 3, h-4), 1, 1);
                 return;
             }
-            bool editor = frames > 0;
-            double left = editor ? w * Start / frames : (1.0-fill)*w;
-            double right = editor ? w * End / frames : w;
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0,0,w,h));
-            if (editor)
+            if (frames == 0)
             {
-                dc.PushOpacity(IsSelected ? .25 : .12);
-                dc.DrawRectangle(Tint,null,new Rect(left,0,right-left,h));
-                dc.Pop();
-                for (int j=1; j<4; j++)
-                    dc.DrawRectangle(Dark,null,new Rect(Math.Round(w*j/4),0,1,h));
+                DrawBars(dc,w,h,false);
+                return;
             }
+            for (int j=1; j<4; j++)
+                dc.DrawRectangle(Dark,null,new Rect(Math.Round(w*j/4),0,1,h));
+
+            var bars = new DrawingGroup();
+            using (var peaksContext = bars.Open()) DrawBars(peaksContext,w,h,true);
+            bars.Freeze();
+            dc.PushOpacity(IsSelected ? .67 : .46);
+            dc.DrawDrawing(bars);
+            dc.Pop();
+            using (var bright = highlight.RenderOpen())
+            {
+                bright.PushOpacity(IsSelected ? .25 : .12);
+                bright.DrawRectangle(Tint,null,new Rect(0,0,w,h));
+                bright.Pop();
+                bright.DrawDrawing(bars);
+            }
+            DrawGrip(leftGrip,h);
+            DrawGrip(rightGrip,h);
+            SetSelection(Start,End);
+        }
+
+        void DrawGrip(DrawingVisual grip, double h)
+        {
+            using (var dc = grip.RenderOpen())
+            {
+                dc.DrawRectangle(IsSelected ? Brushes.White : Tint,null,new Rect(-.75,0,1.5,h));
+                if (IsSelected)
+                    dc.DrawRoundedRectangle(Brushes.White,null,new Rect(-2.5,h/2-9,5,18),2,2);
+            }
+        }
+
+        void DrawBars(DrawingContext dc, double w, double h, bool editor)
+        {
             double dx = w / peaks.Length;
+            double width = editor ? Math.Max(1,dx-.95) : 3;
             for (int i = 0; i < peaks.Length; i++)
             {
                 double x = (i+.5)*dx;
                 double a = Math.Pow(peaks[i] / 32768.0, .52);
                 double height = Math.Max(editor ? 2 : 3, (h-6)*a);
-                bool inside = x >= left && x <= right;
-                var color = editor ? Tint : inside ? Purple : Dim;
-                double width = editor ? Math.Max(1,dx-.95) : 3;
-                if (editor && !inside) dc.PushOpacity(IsSelected ? .67 : .46);
+                var color = editor ? Tint : x >= (1.0-fill)*w ? Purple : Dim;
                 dc.DrawRoundedRectangle(color, null, new Rect(x-width/2,(h-height)*.5,width,height),width/2,width/2);
-                if (editor && !inside) dc.Pop();
             }
-            if (editor)
-                foreach (var x in new[] { Math.Max(2,left), Math.Min(w-2,right) })
-                {
-                    dc.DrawRectangle(IsSelected ? Brushes.White : Tint,null,new Rect(x-.75,0,1.5,h));
-                    if (IsSelected)
-                        dc.DrawRoundedRectangle(Brushes.White,null,new Rect(x-2.5,h/2-9,5,18),2,2);
-                }
         }
 
-        int Position(MouseEventArgs e)
-        {
-            return Math.Max(0, Math.Min(frames, (int)(frames * e.GetPosition(this).X / ActualWidth)));
-        }
-
-        bool NearHandle(int position)
+        bool NearHandle(double position)
         {
             // Always leave the middle of even a narrow selection draggable.
-            double radius = 7 * frames / ActualWidth;
+            double radius = 7.0 * frames / ActualWidth;
             if (position > Start && position < End) radius = Math.Min(radius,(End-Start)*.25);
             return Math.Min(Math.Abs(position-Start),Math.Abs(position-End)) <= radius;
         }
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
-            if (frames <= 0) return;
+            if (frames <= 0 || ActualWidth < 1) return;
             if (Chosen != null) Chosen();
-            CaptureMouse();
-            anchor = Position(e);
-            originStart = Start;
-            originEnd = End;
-            if (NearHandle(anchor))
-                drag = Math.Abs(anchor - Start) < Math.Abs(anchor - End) ? 1 : 2;
-            else
-            {
-                drag = 3;
-                if (anchor < Start || anchor > End)
-                    anchor = (Start + End) / 2;
-            }
-            if (drag == 3) Move(Position(e));
+            if (CaptureMouse()) BeginDrag(e.GetPosition(this).X);
             e.Handled = true;
         }
 
-        void Move(int pos)
+        internal void BeginDrag(double x)
         {
-            int min = Math.Min(History.Rate / 10, frames);
-            if (drag == 1)
+            CancelDrag();
+            anchor = x * frames / ActualWidth;
+            originStart = Start;
+            originEnd = End;
+            if (NearHandle(anchor))
+                drag = Math.Abs(anchor - Start) < Math.Abs(anchor - End) ? Drag.Left : Drag.Right;
+            else
             {
-                Start = Math.Min(pos, originEnd - min);
-                End = Math.Min(originEnd, Start + Clips.Limit);
+                drag = Drag.Body;
+                if (anchor < Start || anchor > End)
+                {
+                    anchor = (Start + End) / 2.0;
+                    Move(x);
+                }
             }
-            else if (drag == 2)
+        }
+
+        void Move(double x)
+        {
+            if (drag == Drag.None || ActualWidth < 1) return;
+            // Preserve the grab offset, including on either side of a handle.
+            // Clamp the range, not the pointer, so both ends stay reachable.
+            double delta = x * frames / ActualWidth - anchor;
+            int shift = (int)Math.Round(Math.Max(-frames, Math.Min(frames,delta)));
+            int min = Math.Min(History.Rate / 10, frames);
+            int start, end;
+            if (drag == Drag.Left)
             {
-                End = Math.Max(pos, originStart + min);
-                Start = Math.Max(originStart, End - Clips.Limit);
+                start = Math.Max(0, Math.Min(originStart + shift, originEnd - min));
+                end = Math.Min(originEnd, start + Clips.Limit);
+            }
+            else if (drag == Drag.Right)
+            {
+                end = Math.Min(frames, Math.Max(originEnd + shift, originStart + min));
+                start = Math.Max(originStart, end - Clips.Limit);
             }
             else
             {
                 int len = originEnd - originStart;
-                Start = Math.Max(0, Math.Min(frames - len, originStart + pos - anchor));
-                End = Start + len;
+                start = Math.Max(0, Math.Min(frames - len, originStart + shift));
+                end = start + len;
             }
-            InvalidateVisual();
+            if (start == Start && end == End) return;
+            Start = start;
+            End = end;
             if (Edited != null) Edited();
+        }
+
+        // High polling rate mice can deliver many samples per displayed
+        // frame. Consume the latest sample once, with no idle render loop.
+        internal void QueueDrag(double x)
+        {
+            if (drag == Drag.None) return;
+            pendingX = x;
+            if (movePending) return;
+            movePending = true;
+            CompositionTarget.Rendering += RenderDrag;
+        }
+
+        void RenderDrag(object sender, EventArgs e)
+        {
+            if (!movePending) return;
+            CancelPendingMove();
+            Move(pendingX);
+        }
+
+        void CancelPendingMove()
+        {
+            if (!movePending) return;
+            CompositionTarget.Rendering -= RenderDrag;
+            movePending = false;
+        }
+
+        internal void CancelDrag()
+        {
+            CancelPendingMove();
+            drag = Drag.None;
+        }
+
+        internal void EndDrag(double x)
+        {
+            CancelPendingMove();
+            Move(x);
+            drag = Drag.None;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            if (frames <= 0) return;
-            int pos = Position(e);
-            if (IsMouseCaptured)
-            {
-                Move(pos);
-            }
-            else Cursor = NearHandle(pos) ? Cursors.SizeWE : Cursors.Hand;
+            if (frames <= 0 || ActualWidth < 1) return;
+            double x = e.GetPosition(this).X;
+            if (IsMouseCaptured) QueueDrag(x);
+            else Cursor = NearHandle(x * frames / ActualWidth) ? Cursors.SizeWE : Cursors.Hand;
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
-            if (IsMouseCaptured) ReleaseMouseCapture();
+            if (!IsMouseCaptured) return;
+            EndDrag(e.GetPosition(this).X);
+            ReleaseMouseCapture();
+            e.Handled = true;
+        }
+
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            CancelDrag();
+            base.OnLostMouseCapture(e);
         }
     }
 }

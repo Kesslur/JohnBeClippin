@@ -99,6 +99,63 @@ internal static class UiProbe
         using (var f = File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,file+".png"))) encoder.Save(f);
     }
 
+    // Two unequal imports share a 36 second timeline. Exercise the real
+    // render callback without moving the user's mouse or opening a window.
+    static void DragSelection(Window window, Wave wave, Wave other, Wave detail)
+    {
+        var ui = (FrameworkElement)window.Content;
+        ui.Measure(new Size(676,820));
+        ui.Arrange(new Rect(0,0,676,820));
+        ui.UpdateLayout();
+        const int rate = History.Rate;
+        double px = wave.ActualWidth/36;
+        int edits = 0;
+        wave.Edited += () => edits++;
+        Check(px > 0 && wave.Start == 0 && wave.End == Clips.Limit,"Drag fixture initialized");
+        wave.BeginDrag(2*px);
+        for (int i = 1; i <= 1000; i++) wave.QueueDrag((2 + i/50.0)*px);
+        Check(edits == 0,"Mouse moves should wait for the render pass");
+        Until(() => edits != 0,"Render the latest pointer position");
+        Check(edits == 1 && wave.Start == 20*rate && other.Start == wave.Start &&
+            other.End == wave.End && detail.End - detail.Start == Clips.Limit,
+            "Coalesce 1,000 events and synchronize the entire timeline");
+        wave.QueueDrag(30*px);
+        wave.EndDrag(14.02*px);
+        Check(edits == 2 && wave.Start == 1202*441 && other.End == 1692*441,
+            "Release wins over a queued move with sample precision");
+        double grab = 12.02*px - 4;
+        wave.BeginDrag(grab);
+        wave.EndDrag(grab + px);
+        Check(wave.Start == 1302*441 && wave.End == 1692*441,"Left handle keeps its grab offset");
+        grab = 16.92*px + 4;
+        wave.BeginDrag(grab);
+        wave.EndDrag(grab - px);
+        Check(wave.Start == 1302*441 && wave.End == 1592*441,"Right handle keeps its grab offset");
+        wave.BeginDrag(13.02*px - 4);
+        wave.EndDrag(-15);
+        Check(wave.Start == 0 && wave.End == Clips.Limit,"Slide the left handle beyond the timeline");
+        wave.BeginDrag(4.9*px + 4);
+        wave.EndDrag(36*px + 15);
+        Check(wave.End == 36*rate && wave.Start == wave.End - Clips.Limit,
+            "Slide the right handle beyond the timeline");
+        wave.BeginDrag(34*px);
+        wave.QueueDrag(10*px);
+        wave.CancelDrag();
+        int count = edits;
+        detail.BeginDrag(detail.ActualWidth*10/12);
+        detail.QueueDrag(detail.ActualWidth*9/12);
+        Until(() => other.End == 35*rate,"Fine trim moves both lanes");
+        detail.EndDrag(detail.ActualWidth*9/12);
+        Check(edits == count && wave.End == other.End && wave.Start == other.Start,
+            "Cancelled drag cannot overwrite the next edit");
+        wave.BeginDrag(4*px);
+        Check(wave.Start == 4*rate-Clips.Limit/2,"Click outside the selection centers the cut");
+        wave.EndDrag(4*px);
+        Check(edits == count+1,"Stationary release does not reapply the same edit");
+        wave.BeginDrag(4*px);
+        wave.QueueDrag(30*px); // The next open must discard this pending edit.
+    }
+
     [STAThread]
     static int Main()
     {
@@ -264,6 +321,9 @@ internal static class UiProbe
             }
             var data = Clips.Mix(new[] { speech, game });
             long start = History.Now - data.Length / 2;
+            // Keep the fixture aligned to the recorder's 10 ms silence bins.
+            // A random phase can isolate +/-1 or 2 samples that it discards as dither.
+            start -= start % (History.Rate / 100);
             var sources = (Dictionary<int,Channel>)typeof(Recorder).GetField("apps",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(shell.Audio);
             sources[1] = Source("Discord",1,start,speech);
@@ -477,10 +537,12 @@ internal static class UiProbe
             Until(() => paddedPlayback.Stopped,"Changing included lanes stops playback");
             ((Button)editor.FindName("Track0")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(second.IsSelected && !wave.IsSelected,"Remove a single speaker");
+            DragSelection(window,wave,second,(Wave)editor.FindName("Detail"));
             shell.OpenClip(longer);
             var detail = (Wave)editor.FindName("Detail");
             wave = (Wave)editor.FindName("Wave0");
             Until(() => detail.HasPeaks && wave.HasPeaks, "Long imports have a fine trim view");
+            Check(wave.Start == 0 && wave.End == Clips.Limit,"No stale render callback on reopen");
             wave.Start = 19 * History.Rate;
             wave.End = 21 * History.Rate;
             wave.Edited();
@@ -531,7 +593,7 @@ internal static class UiProbe
             window.Close();
             Check(Settings.Load(folder,folder).Seconds == 43,"Save typed duration on close");
             application.Shutdown();
-            Console.WriteLine("UI, whole-track playback, exact preview PCM, synchronized playheads, imports, rapid reopen, sound cues and pause passed.");
+            Console.WriteLine("UI, burst dragging and trim handles, whole-track playback, exact preview PCM, synchronized playheads, imports, rapid reopen, sound cues and pause passed.");
             return 0;
         }
         catch(Exception e) { Console.Error.WriteLine(e); return 1; }

@@ -38,6 +38,7 @@ namespace JohnBeClippin
         TextBlock range, duration, rulerMid, rulerEnd, exportName;
         Button preview, export;
         Slider length;
+        int selectionFrames;
         bool updating, exporting;
         CancellationTokenSource pendingRead;
 
@@ -47,7 +48,13 @@ namespace JohnBeClippin
             if (pendingRead != null) { pendingRead.Cancel(); pendingRead = null; }
             if (lanes != null)
                 foreach (var lane in lanes)
-                    if (lane != null) lane.Source = null;
+                    if (lane != null)
+                    {
+                        if (lane.Wave != null) lane.Wave.CancelDrag();
+                        lane.Source = null;
+                    }
+            if (detail != null) detail.CancelDrag();
+            selectionFrames = 0;
             selected = null;
             lanes = null;
             detail = null;
@@ -360,6 +367,10 @@ namespace JohnBeClippin
                 }
                 rulerMid.Text = (frames/88200.0).ToString("0.##") + "s";
                 rulerEnd.Text = (frames/44100.0).ToString("0.##") + "s";
+                updating = true;
+                length.Minimum = Math.Min(.1,frames/44100.0);
+                length.Maximum = Math.Min(4.9,frames/44100.0);
+                updating = false;
                 length.IsEnabled = true;
                 RefreshMix();
                 int first = tracks.Where(l => l.Included).Max(l => l.Wave.Start);
@@ -495,9 +506,7 @@ namespace JohnBeClippin
             foreach (var lane in lanes)
             {
                 if (!lane.Wave.HasPeaks) continue;
-                lane.Wave.Start = start;
-                lane.Wave.End = end;
-                lane.Wave.InvalidateVisual();
+                lane.Wave.SetSelection(start,end);
             }
             if (detail != null && frames > TrackOverview.FineTrimThreshold)
             {
@@ -511,17 +520,17 @@ namespace JohnBeClippin
                         detailStart/44100.0, (detailStart + DetailFrames)/44100.0) + (lanes.Length > 1 ? "   ·   " + selected.Title : "");
                     detailTime.Visibility = detail.Visibility = Visibility.Visible;
                 }
-                detail.Start = start - detailStart;
-                detail.End = end - detailStart;
-                detail.InvalidateVisual();
+                detail.SetSelection(start - detailStart,end - detailStart);
             }
-            updating = true;
-            length.Minimum = Math.Min(.1,frames/44100.0);
-            length.Maximum = Math.Min(4.9,frames/44100.0);
-            length.Value = (end-start)/44100.0;
+            if (selectionFrames != end - start)
+            {
+                selectionFrames = end - start;
+                updating = true;
+                length.Value = selectionFrames/44100.0;
+                updating = false;
+                duration.Text = String.Format("{0:0.00}s  /  4.90s",length.Value);
+            }
             range.Text = String.Format("Selection   {0:0.00}s  –  {1:0.00}s",start/44100.0,end/44100.0);
-            duration.Text = String.Format("{0:0.00}s  /  4.90s",length.Value);
-            updating = false;
         }
 
         async void Export()
