@@ -20,6 +20,9 @@ namespace JohnBeClippin
         public bool StartWithWindows = true;
         public bool Paused;
         public string Device;
+        public string SaveSound = "Chime";
+        public string CustomSound;
+        public int SoundVolume = 70;
         public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "JohnBeClippin");
         internal string StoragePath;
         internal string Warning;
@@ -80,6 +83,20 @@ namespace JohnBeClippin
                 s.Separate = Flag(root,"Separate",true);
                 s.StartWithWindows = Flag(root,"StartWithWindows",true);
                 s.Paused = Flag(root,"Paused",false);
+                int volume = Number(root,"SoundVolume",s.SoundVolume);
+                if (volume >= 0 && volume <= 100) s.SoundVolume = volume;
+                if (root["CustomSound"] != null)
+                {
+                    string file = root["CustomSound"].InnerText;
+                    if (!String.IsNullOrWhiteSpace(file) && file.IndexOfAny(Path.GetInvalidPathChars()) < 0 &&
+                        Path.IsPathRooted(file)) s.CustomSound = file;
+                }
+                if (root["SaveSound"] != null)
+                {
+                    string sound = root["SaveSound"].InnerText;
+                    if (Array.IndexOf(ClipSound.Names,sound) >= 0 || sound == "Off" ||
+                        (sound == "Custom" && s.CustomSound != null)) s.SaveSound = sound;
+                }
                 if (root["Device"] != null && !String.IsNullOrWhiteSpace(root["Device"].InnerText))
                     s.Device = root["Device"].InnerText;
                 if (root["Folder"] != null && Path.IsPathRooted(root["Folder"].InnerText))

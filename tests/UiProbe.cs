@@ -22,6 +22,18 @@ internal static class UiProbe
         b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    static void Until(Func<bool> ok, string message)
+    {
+        var frame = new DispatcherFrame();
+        int n = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+        timer.Tick += delegate { if (ok() || ++n > 500) frame.Continue = false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        timer.Stop();
+        Check(ok(),message);
+    }
+
     static Channel Source(string name, int pid, long start, short[] samples)
     {
         var channel = new Channel(pid,name,null,15,null);
@@ -65,6 +77,20 @@ internal static class UiProbe
             Click(window,"Preferences");
             ((TextBlock)window.FindName("SavePath")).Text = @"Music\JohnBeClippin";
             Snap(window,"settings");
+            int sounds = 0;
+            short[] heard = null;
+            shell.SoundOutput = samples => { heard = samples; System.Threading.Interlocked.Increment(ref sounds); };
+            var tonePreview = (Button)window.FindName("TonePreview");
+            Check(config.SaveSound == "Chime" && config.SoundVolume == 70,"Default saved sound and volume");
+            ((Slider)window.FindName("ToneVolume")).Value = 40;
+            shell.SetTone("Pop");
+            Click(window,"TonePreview");
+            Until(() => tonePreview.IsEnabled && sounds == 1,"Preview selected sound");
+            Check(ClipSound.Make(1).Select(v => (short)(v * 40 / 100)).SequenceEqual(heard), "Apply volume without changing Windows volume");
+            shell.SetTone("Off");
+            Check(!tonePreview.IsEnabled && Settings.Load(folder,folder).SaveSound == "Off", "Mute persists");
+            shell.SetTone("Chime");
+            Check(Settings.Load(folder,folder).SoundVolume == 40, "Sound level persists");
             Click(window,"Startup");
             Check(!Settings.Load(folder,folder).StartWithWindows,"Remember startup disabled");
             Click(window,"Startup");
@@ -172,6 +198,8 @@ internal static class UiProbe
             tick.Stop();
             var clip = Clip.Recent(folder).Single();
             Check(clip.Tracks.Length == 5 && File.Exists(clip.MainMp3),"Save and list a complete clip");
+            Until(() => sounds == 2 && tonePreview.IsEnabled,"Notify after a successful save");
+            Check(heard.Length == ClipSound.Make(0).Length,"Preview and save use the correct sound");
             ((Border)window.FindName("Notice")).Visibility = Visibility.Collapsed;
             Snap(window,"home");
             var list = (StackPanel)window.FindName("Library");
@@ -213,6 +241,66 @@ internal static class UiProbe
             progress.Stop();
             var cut = new FileInfo(Directory.GetFiles(clip.Folder,"App - Discord - cut *.mp3").Single());
             Check(cut.Length > 34000 && cut.Length < 39000, "Export trimmed application MP3");
+            Check(sounds == 2,"Manual soundboard exports do not play the recording cue");
+            string other = Path.Combine(folder,"Studio sample.wav");
+            Clips.WriteWave(other,speech);
+            var before = File.ReadAllBytes(other);
+            var choice = shell.SelectCustomSound(other);
+            Until(() => choice.IsCompleted,"Read custom sound");
+            var savedSound = Settings.Load(folder,folder);
+            Check(savedSound.SaveSound == "Custom" && savedSound.CustomSound == other,"Remember custom sound");
+            Click(window,"TonePreview");
+            Until(() => sounds == 3 && tonePreview.IsEnabled,"Play custom preview");
+            Check(heard.Length == 3 * History.Rate * 2 && heard[0] == 0 && heard.Last() == 0,"Cap and fade custom sound");
+            string corrupt = Path.Combine(folder,"empty.wav");
+            File.WriteAllBytes(corrupt,new byte[0]);
+            choice = shell.SelectCustomSound(corrupt);
+            Until(() => choice.IsCompleted,"Reject broken custom sound");
+            Check(config.CustomSound == other,"Malformed sound must not overwrite the working choice");
+
+            shell.OpenClip(other);
+            var wave = (Wave)editor.FindName("Wave0");
+            Until(() => wave.HasPeaks,"Open a standalone WAV");
+            Check(wave.IsSelected && wave.Start == 0 && wave.End == Clips.Limit,"Show the full imported source");
+            wave.Start = 2 * History.Rate;
+            wave.End = wave.Start + History.Rate * 2;
+            wave.Edited();
+            Snap(window,"import");
+            ((Slider)editor.FindName("Duration")).Value = 1.25;
+            var write = (Button)editor.FindName("Export");
+            write.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => write.IsEnabled,"Export a crop from an imported WAV");
+            string output = Directory.GetFiles(Path.Combine(folder,"Exports"),"Studio sample - cut *.mp3").Single();
+            var roundtrip = AudioFile.Decode(output,2*History.Rate,false,System.Threading.CancellationToken.None);
+            Check(roundtrip.Length >= 1.24 * 88200 && roundtrip.Length < 1.36 * 88200, "Trim duration survives MP3 export");
+            Check(before.SequenceEqual(File.ReadAllBytes(other)) && Clip.Recent(folder).Length == 1,
+                "Keep external file intact and out of the recording library");
+            shell.OpenClip(output);
+            wave = (Wave)editor.FindName("Wave0");
+            Until(() => wave.HasPeaks,"Reopen exported MP3");
+            Check(wave.End == roundtrip.Length/2, "Short MP3 loads at its own duration");
+            for (int j = 0; j < 15; j++) shell.OpenClip(j%2 == 0 ? other : output);
+            shell.OpenClip(clip.Folder);
+            Until(() => ((Wave)editor.FindName("Wave4")).HasPeaks, "Folder drop restores all tracks after rapid imports");
+            shell.OpenClip(clip.Tracks[3]);
+            Until(() => ((Wave)editor.FindName("Wave4")).HasPeaks, "Opening an original restores sibling tracks");
+            Check(((Button)editor.FindName("Track0")).ToolTip.ToString().Contains(Clip.FileName(clip.Tracks[3])),
+                "Requested original is selected first");
+            shell.OpenClip(corrupt);
+            Until(() => ((TextBlock)window.FindName("Message")).Text.Contains("unavailable"), "Broken file reports a useful message");
+            Check(!((Button)editor.FindName("Export")).IsEnabled, "Broken source disables export");
+
+            shell.SetTone("Off");
+            shell.Save();
+            Until(() => Clip.Recent(folder).Length == 2, "Muted clip saved successfully");
+            Check(sounds == 3, "Muted saves stay silent");
+            shell.SetTone("Chime");
+            sources.Clear();
+            shell.Audio.Mic = null;
+            shell.Audio.Pc = Source("PC audio",-2,start,new short[88200]);
+            shell.Save();
+            Until(() => ((TextBlock)window.FindName("Message")).Text.Contains("No sound"), "Silent buffer rejects save");
+            Check(sounds == 3,"No success notification on a failed save");
             Click(window,"Pause");
             Check(shell.Audio.Paused && shell.Audio.Pc == null,"Pause discards replay");
             Check(!shell.TalkHeld(k => k == 5), "Pause clears the last imported Discord shortcut");
@@ -221,7 +309,7 @@ internal static class UiProbe
             window.Close();
             Check(Settings.Load(folder,folder).Seconds == 43,"Save typed duration on close");
             application.Shutdown();
-            Console.WriteLine("UI controls, synthetic save, library, editor and pause passed.");
+            Console.WriteLine("UI, custom sounds, success-only cues, imports, crops, rapid reopen, library and pause passed.");
             return 0;
         }
         catch(Exception e) { Console.Error.WriteLine(e); return 1; }

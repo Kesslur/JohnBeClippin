@@ -267,9 +267,18 @@
                 <TextBlock x:Name="Issue" Foreground="#FFD198" TextWrapping="Wrap" Margin="0,7" FontSize="13" Visibility="Collapsed"/>
               </StackPanel>
             </Border>
-            <Grid Margin="1,18,0,11">
-              <TextBlock Text="Recent clips" Style="{StaticResource Heading}"/>
-              <TextBlock Style="{StaticResource Small}" Text="WAV originals  ·  Soundboard MP3s" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <Grid Margin="1,12,0,8">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Recent clips" Style="{StaticResource Heading}"/>
+                <TextBlock Text="Drop an audio file here to trim" Style="{StaticResource Small}" Margin="16,2,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+              <Button x:Name="OpenClip" HorizontalAlignment="Right" Padding="12,5" Foreground="{StaticResource Accent}"
+                      ToolTip="Open an audio file in the editor (Ctrl+O)" AutomationProperties.Name="Open clip">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Style="{StaticResource Symbol}" Text="&#xE8E5;" FontSize="15" Margin="0,0,7,0"/>
+                  <TextBlock Text="Open clip" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
             </Grid>
             <Border Style="{StaticResource Panel}" Padding="0" MinHeight="84">
               <StackPanel x:Name="Library" VerticalAlignment="Center"/>
@@ -310,6 +319,31 @@
               </StackPanel>
               <Button Grid.Column="1" x:Name="Location" Content="Change…" VerticalAlignment="Center"/>
             </Grid>
+            <Border Height="1" Background="{StaticResource Rule}" Margin="0,17"/>
+            <TextBlock Text="Clip saved sound" FontWeight="SemiBold"/>
+            <Grid Margin="0,10,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Button x:Name="ToneChoice" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Select clip saved sound">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="ToneName" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                </DockPanel>
+              </Button>
+              <Button Grid.Column="1" x:Name="ToneCustom" Content="Choose file…" Margin="8,0,0,0" ToolTip="Use the first three seconds of a sound file"/>
+              <Button Grid.Column="2" x:Name="TonePreview" Margin="8,0,0,0" Foreground="{StaticResource Accent}" AutomationProperties.Name="Preview clip saved sound">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE768;" Style="{StaticResource Symbol}" FontSize="12" Margin="0,0,6,0"/>
+                  <TextBlock Text="Preview" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </Grid>
+            <DockPanel Margin="0,12,0,0">
+              <TextBlock Text="Volume" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+              <TextBlock x:Name="ToneLevel" DockPanel.Dock="Right" TextAlignment="Right" Width="48" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+              <Slider x:Name="ToneVolume" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" TickFrequency="5"
+                      IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center" AutomationProperties.Name="Clip sound volume"/>
+            </DockPanel>
+            <TextBlock x:Name="ToneHint" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed"/>
             <Border Height="1" Background="{StaticResource Rule}" Margin="0,17,0,13"/>
             <TextBlock x:Name="OptionsStatus" TextWrapping="Wrap" Style="{StaticResource Small}"/>
           </StackPanel>

@@ -104,6 +104,7 @@ namespace JohnBeClippin
                 animation.Stop(); timeout.Stop();
                 if (bound) Shortcuts.UnregisterHotKey(handle, ActionId);
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
+                if (pendingRead != null) pendingRead.Cancel();
                 StopPreview();
                 Audio.Dispose();
                 if (monitor != null) monitor.Dispose();
@@ -120,6 +121,8 @@ namespace JohnBeClippin
             On("Minimize", Hide);
             On("Pause", Toggle);
             On("Save", Save);
+            SetupSounds();
+            SetupOpenClip();
             On("Folder", () => Browse(settings.Folder));
             On("Preferences", () => Options(!Find<Grid>("Options").IsVisible));
             On("Done", () => Options(false));
@@ -402,6 +405,12 @@ namespace JohnBeClippin
             { DismissDelete(); e.Handled = true; return; }
             if (binding == 0)
             {
+                if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control && CanOpenClip())
+                {
+                    e.Handled = true;
+                    if (!e.IsRepeat) PickClip();
+                    return;
+                }
                 if (e.Key == Key.Escape && Find<Grid>("Options").Visibility == Visibility.Visible)
                 { Options(false); e.Handled = true; return; }
                 if (e.Key == Key.Escape && Panel("Editor").Visibility == Visibility.Visible) Home();
@@ -494,9 +503,14 @@ namespace JohnBeClippin
             try
             {
                 var clip = await Task.Run(() => Clips.Save(take, root));
+                PlayTone(false);
                 if (root == settings.Folder) Reload();
-                Toast(clip.Warning ?? String.Format("Saved {0:0.0}s  ·  {1}  ·  {2}", take.Frames / 44100.0,
-                    clip.Tracks.Length == 1 ? "1 track" : clip.Tracks.Length + " tracks", Path.GetFileName(clip.MainMp3)));
+                // A Windows success balloon can add a second, unconfigurable system sound.
+                if (clip.Warning != null || Window.IsVisible || tray == null)
+                    Toast(clip.Warning ?? String.Format("Saved {0:0.0}s  ·  {1}  ·  {2}", take.Frames / 44100.0,
+                        clip.Tracks.Length == 1 ? "1 track" : clip.Tracks.Length + " tracks", Path.GetFileName(clip.MainMp3)));
+                else
+                    tray.Text = "JohnBeClippin  ·  Saved " + take.Time.ToString("T");
             }
             catch (Exception e) { Toast(e.Message); }
             finally { Finished(); }

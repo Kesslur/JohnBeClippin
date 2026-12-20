@@ -13,30 +13,49 @@ namespace JohnBeClippin
         public readonly int Frames, SuggestedStart;
         readonly string path;
         readonly DateTime modified;
+        readonly short[] importedPcm;
+        const int ImportLimit = 10 * 60 * History.Rate;
+        static readonly SemaphoreSlim ImportSlot = new SemaphoreSlim(1,1);
 
-        public TrackOverview(string path, CancellationToken cancel)
+        public TrackOverview(string path, CancellationToken cancel, bool imported = false)
         {
             this.path = path;
-            using (var f = new BinaryReader(File.OpenRead(path)))
+            // Keep an imported snapshot for exact preview and export, without
+            // locking or rewriting the original. Limit concurrent large decodes.
+            if (imported)
             {
-                modified = File.GetLastWriteTimeUtc(path);
-                Frames = Clips.ValidateWave(f) / 4;
-                var block = new byte[32768];
-                var pcm = new short[block.Length/2];
+                ImportSlot.Wait(cancel);
+                try { importedPcm = AudioFile.Decode(path, ImportLimit, false, cancel); }
+                finally { ImportSlot.Release(); }
+            }
+            using (var f = imported ? null : new BinaryReader(File.OpenRead(path)))
+            {
+                if (imported) Frames = importedPcm.Length / 2;
+                else
+                {
+                    modified = File.GetLastWriteTimeUtc(path);
+                    Frames = Clips.ValidateWave(f) / 4;
+                }
+                var block = imported ? null : new byte[32768];
+                var pcm = importedPcm ?? new short[block.Length/2];
                 int pos = 0, last = -1;
                 for (int bin = 0; bin < Bars; bin++)
                 {
-                    int end = Frames * (bin + 1) / Bars;
+                    int end = (int)((long)Frames * (bin + 1) / Bars);
                     int peak = 0;
                     while (pos < end)
                     {
                         cancel.ThrowIfCancellationRequested();
-                        int count = Math.Min(end - pos, block.Length / 4);
-                        ReadBlock(f, block, count * 4);
-                        Buffer.BlockCopy(block, 0, pcm, 0, count * 4);
+                        int count = Math.Min(end - pos, 8192);
+                        if (!imported)
+                        {
+                            ReadBlock(f, block, count * 4);
+                            Buffer.BlockCopy(block, 0, pcm, 0, count * 4);
+                        }
+                        int offset = imported ? pos * 2 : 0;
                         for (int i = 0; i < count; i++)
                         {
-                            int l = pcm[i*2], r = pcm[i*2+1];
+                            int l = pcm[offset+i*2], r = pcm[offset+i*2+1];
                             int sample = Math.Max(Math.Abs(l), Math.Abs(r));
                             if (sample > peak) peak = sample;
                             if (sample > 32) last = pos + i;
@@ -45,7 +64,7 @@ namespace JohnBeClippin
                     }
                     Peaks[bin] = peak;
                 }
-                SuggestedStart = Clips.AutoStart(Frames,last);
+                SuggestedStart = imported ? 0 : Clips.AutoStart(Frames,last);
             }
         }
 
@@ -62,6 +81,14 @@ namespace JohnBeClippin
 
         public short[] ReadCut(int start, int count)
         {
+            if (importedPcm != null)
+            {
+                if (count < 1 || count > Clips.Limit || start < 0 || start > Frames-count)
+                    throw new InvalidDataException("Choose a valid selection up to 4.9 seconds long.");
+                var selection = new short[count*2];
+                Buffer.BlockCopy(importedPcm,start*4,selection,0,count*4);
+                return selection;
+            }
             using (var f = new BinaryReader(File.OpenRead(path)))
             {
                 // A source may have been replaced since the editor drew its peaks.

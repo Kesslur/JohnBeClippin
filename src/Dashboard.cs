@@ -30,6 +30,7 @@ namespace JohnBeClippin
         void Sync()
         {
             Btn("Folder").ToolTip = settings.Folder;
+            SyncSounds();
             Label("SavePath").Text = settings.Folder;
             Label("SavePath").ToolTip = settings.Folder;
             Label("StartupState").Text = settings.StartWithWindows ? "On" : "Off";

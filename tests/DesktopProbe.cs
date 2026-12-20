@@ -41,7 +41,7 @@ internal static class DesktopProbe
         try
         {
             var application = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
-            var config = new Settings { Hotkey=0x87 | 512 | 1024, Seconds=2, Folder=folder, Separate=false };
+            var config = new Settings { SaveSound="Off", Hotkey=0x87 | 512 | 1024, Seconds=2, Folder=folder, Separate=false };
             var s = new Shell(config,false);
             var w = s.Window;
             w.ShowActivated=false;

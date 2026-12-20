@@ -13,6 +13,7 @@ namespace JohnBeClippin
         public string Folder;
         public string[] Tracks;
         public string Warning;
+        public bool Imported;
         public string Title { get { return Path.GetFileName(Folder); } }
         public string MainMp3 { get { return Path.Combine(Folder, FileName(Tracks[0]) + ".mp3"); } }
         public static string FileName(string wave) { return Path.GetFileNameWithoutExtension(wave); }
@@ -232,7 +233,7 @@ namespace JohnBeClippin
             return stream;
         }
 
-        // The editor reads JohnBeClippin's own fixed-format PCM originals only.
+        // Native recordings have a fixed WAV layout. Imported files use AudioFile.
         public static short[] ReadWave(string path)
         {
             using (var f = new BinaryReader(File.OpenRead(path)))

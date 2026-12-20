@@ -80,6 +80,9 @@ namespace JohnBeClippin
         {
             StopPreview();
             if (pendingRead != null) { pendingRead.Cancel(); pendingRead = null; }
+            if (lanes != null)
+                foreach (var lane in lanes)
+                    if (lane != null) lane.Source = null;
             selected = null;
             lanes = null;
             editing = null;
@@ -110,7 +113,8 @@ namespace JohnBeClippin
             var back = Button("‹   All clips",Home,"Quiet");
             DockPanel.SetDock(back,Dock.Left);
             header.Children.Add(back);
-            var folder = Button("Show files", () => Browse(clip.Folder),"Quiet");
+            var folder = Button(clip.Imported ? "Show file" : "Show files",
+                () => Browse(clip.Imported ? clip.Tracks[0] : clip.Folder),"Quiet");
             DockPanel.SetDock(folder,Dock.Right);
             header.Children.Add(folder);
             var title = Text("Soundboard editor");
@@ -118,6 +122,14 @@ namespace JohnBeClippin
             title.HorizontalAlignment = HorizontalAlignment.Center;
             header.Children.Add(title);
             root.Children.Add(header);
+            if (clip.Imported)
+            {
+                var filename = Text(Path.GetFileName(clip.Tracks[0]));
+                filename.ToolTip = clip.Tracks[0];
+                filename.Foreground = Color("Accent");
+                filename.Margin = new Thickness(2,0,2,10);
+                root.Children.Add(filename);
+            }
 
             lanes = new Lane[clip.Tracks.Length];
             var panel = new StackPanel();
@@ -146,12 +158,12 @@ namespace JohnBeClippin
             {
                 var file = clip.Tracks[i];
                 var name = Clip.FileName(file);
-                bool app = name.StartsWith("App - ",StringComparison.Ordinal);
-                var lane = new Lane { File = file, Title = app ? name.Substring(6) : name };
+                bool app = !clip.Imported && name.StartsWith("App - ",StringComparison.Ordinal);
+                var lane = new Lane { File = file, Title = clip.Imported ? "Audio" : app ? name.Substring(6) : name };
                 lanes[i] = lane;
-                Brush tint = name == "Full mix" ? Color("Accent") : name == "PC audio" ? Brushes.LightSkyBlue :
+                Brush tint = clip.Imported || name == "Full mix" ? Color("Accent") : name == "PC audio" ? Brushes.LightSkyBlue :
                     name == "Microphone" ? Brushes.LightPink : AppColor(apps++);
-                string icon = name == "Full mix" ? "\uE8D6" : name == "PC audio" ? "\uE767" :
+                string icon = clip.Imported || name == "Full mix" ? "\uE8D6" : name == "PC audio" ? "\uE767" :
                     name == "Microphone" ? "\uE720" : "\uECAA";
                 var btn = lane.Label = Button("", () => SelectLane(lane), "Quiet");
                 root.RegisterName("Track"+i,btn);
@@ -188,7 +200,7 @@ namespace JohnBeClippin
                 line.Children.Add(btn);
                 line.Children.Add(wave);
                 var row = lane.Row = new Border {
-                    Height = lanes.Length < 3 ? 87 : lanes.Length < 5 ? 63 : 51,
+                    Height = clip.Imported ? 148 : lanes.Length < 3 ? 87 : lanes.Length < 5 ? 63 : 51,
                     Margin = new Thickness(0,2,0,2), Padding = new Thickness(8,1,8,1),
                     CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
                     Child = line
@@ -196,7 +208,8 @@ namespace JohnBeClippin
                 rows.Children.Add(row);
                 btn.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { TrackKey(lane,e); };
             }
-            var hint = Text("Choose a track. Drag the highlight to move it or drag either edge to trim.",true);
+            var hint = Text(clip.Imported ? "Click to move the selection. Drag either edge to trim." :
+                "Choose a track. Drag the highlight to move it or drag either edge to trim.",true);
             hint.Margin = new Thickness(9,10,0,0);
             panel.Children.Add(hint);
 
@@ -270,7 +283,9 @@ namespace JohnBeClippin
             actions.Children.Add(preview);
             actions.Children.Add(export);
             panel.Children.Add(actions);
-            var help = Text("The MP3 includes only the selected track, up to 4.9 seconds. Original WAVs stay in Tracks.",true);
+            var help = Text(editing.Imported ?
+                "Export up to 4.9 seconds to the Exports folder inside your clips folder. The original file stays unchanged." :
+                "The MP3 includes only the selected track, up to 4.9 seconds. Original WAVs stay in Tracks.",true);
             help.TextWrapping = TextWrapping.Wrap;
             help.Margin = new Thickness(2,12,6,0);
             root.Children.Add(help);
@@ -280,6 +295,7 @@ namespace JohnBeClippin
         {
             var cancel = pendingRead = new CancellationTokenSource();
             var tracks = lanes;
+            bool imported = editing.Imported;
             try
             {
                 foreach (var lane in tracks)
@@ -287,7 +303,7 @@ namespace JohnBeClippin
                     if (closing || cancel.IsCancellationRequested) return;
                     try
                     {
-                        var overview = await Task.Run(() => new TrackOverview(lane.File,cancel.Token),cancel.Token);
+                        var overview = await Task.Run(() => new TrackOverview(lane.File,cancel.Token,imported),cancel.Token);
                         if (closing || cancel.IsCancellationRequested) return;
                         if (frames != 0 && overview.Frames != frames)
                             throw new InvalidDataException("Track length differs from the other channels.");
@@ -319,7 +335,8 @@ namespace JohnBeClippin
                         Toast(lane.Title + " is unavailable. " + e.Message);
                     }
                 }
-                if (selected == null) range.Text = "No readable tracks. Check the original WAV files.";
+                if (selected == null) range.Text = imported ? "Could not open this file. Try another clip." :
+                    "No readable tracks. Check the original WAV files.";
             }
             finally
             {
@@ -347,7 +364,7 @@ namespace JohnBeClippin
             selected = lane;
             if (previous != null) Highlight(previous);
             Highlight(selected);
-            exportName.Text = "Export " + lane.Title + " MP3";
+            exportName.Text = editing.Imported ? "Export Soundboard MP3" : "Export " + lane.Title + " MP3";
             export.ToolTip = exportName.Text;
             preview.ToolTip = "Preview " + lane.Title;
             AutomationProperties.SetName(export, exportName.Text);
@@ -402,6 +419,7 @@ namespace JohnBeClippin
                 lane.Wave.InvalidateVisual();
             }
             updating = true;
+            length.Minimum = Math.Min(.1,frames/44100.0);
             length.Maximum = Math.Min(4.9,frames/44100.0);
             length.Value = (end-start)/44100.0;
             range.Text = String.Format("Selection   {0:0.00}s  –  {1:0.00}s",start/44100.0,end/44100.0);
@@ -430,11 +448,20 @@ namespace JohnBeClippin
             button.IsEnabled = false;
             var source = selected.Source;
             int start = selected.Wave.Start, count = selected.Wave.End - start;
-            string file = Path.Combine(editing.Folder, Clip.FileName(selected.File) + " - cut " + DateTime.Now.ToString("HH-mm-ss-fff") + ".mp3");
             work++;
             try
             {
-                await Task.Run(() => Clips.Export(file,source.ReadCut(start,count),0,count));
+                bool imported = editing.Imported;
+                string directory = imported ? Path.Combine(settings.Folder,"Exports") : editing.Folder;
+                string name = Clip.FileName(selected.File);
+                if (imported && name.Length > 64) name = name.Substring(0,Char.IsHighSurrogate(name[63]) ? 63 : 64);
+                string stamp = DateTime.Now.ToString(imported ? "yyyy-MM-dd HH-mm-ss-fff" : "HH-mm-ss-fff");
+                string file = Path.Combine(directory, name + " - cut " + stamp + ".mp3");
+                await Task.Run(() =>
+                {
+                    if (imported) Directory.CreateDirectory(directory);
+                    Clips.Export(file,source.ReadCut(start,count),0,count);
+                });
                 Toast("New Soundboard MP3 saved.");
                 if (!offline && !quitAfterWrite) Browse(file);
             }
