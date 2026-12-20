@@ -54,6 +54,7 @@ namespace JohnBeClippin
                         lane.Source = null;
                     }
             if (detail != null) detail.CancelDrag();
+            clipGain = null;
             timeline = fineView = null;
             selectionFrames = 0;
             selected = null;
@@ -260,9 +261,9 @@ namespace JohnBeClippin
             top.Children.Add(duration);
             panel.Children.Add(top);
 
-            var controls = new DockPanel { Margin = new Thickness(0,12,0,16) };
+            var controls = new DockPanel { Margin = new Thickness(0,10,0,8) };
             var name = Text("Length",true);
-            name.Margin = new Thickness(0,0,13,0);
+            name.Width = 61;
             controls.Children.Add(name);
             length = new Slider { IsEnabled = false, Minimum=.1, Maximum=4.9, SmallChange=.05, LargeChange=.5,
                 Margin = new Thickness(0,0,6,0), VerticalAlignment=VerticalAlignment.Center };
@@ -284,6 +285,7 @@ namespace JohnBeClippin
             controls.Children.Add(later); controls.Children.Add(earlier);
             controls.Children.Add(length);
             panel.Children.Add(controls);
+            BuildVolume(root,panel);
             var actions = new DockPanel();
             playFull = Button("Play", () => PlayEditor(false));
             playFull.Width = 91;
@@ -423,6 +425,9 @@ namespace JohnBeClippin
                 lane.Wave.InvalidateVisual();
             }
             trackLabel.Text = TrackCount();
+            editRevision++;
+            gainSlider.IsEnabled = mix.Length > 0;
+            autoGain.IsEnabled = mix.Length > 0 && !analyzing;
             playFull.IsEnabled = preview.IsEnabled = mix.Length > 0;
             export.IsEnabled = mix.Length > 0 && !exporting;
             string title = mix.Length == 1 ? mix[0].Title : "mix";
@@ -511,6 +516,7 @@ namespace JohnBeClippin
 
         void SetRange(int start, int end, bool reveal = false)
         {
+            editRevision++;
             // Full playback can keep running while the user adjusts the cut.
             if (playback != null && playback.Control == preview) StopPreview();
             foreach (var lane in lanes)
@@ -547,7 +553,8 @@ namespace JohnBeClippin
 
         async void Export()
         {
-            if (selected == null || !export.IsEnabled) return;
+            if (selected == null || !export.IsEnabled || closing || quitAfterWrite) return;
+            if (work >= 2) { Toast("Two file operations are already in progress."); return; }
             StopPreview();
             var button = export;
             button.IsEnabled = false;
@@ -555,6 +562,8 @@ namespace JohnBeClippin
             var mix = Included();
             var sources = mix.Select(l => l.Source).ToArray();
             int start = selected.Wave.Start, count = selected.Wave.End - start;
+            int db = clipGain.Decibels;
+            editRevision++;
             work++;
             try
             {
@@ -567,12 +576,18 @@ namespace JohnBeClippin
                 await Task.Run(() =>
                 {
                     if (imported) Directory.CreateDirectory(directory);
-                    Clips.Export(file,TrackMix.Cut(sources,start,count),0,count);
+                    Clips.Export(file,TrackMix.Cut(sources,start,count),0,count,db);
                 });
-                Toast("New Soundboard MP3 saved.");
-                if (!offline && !quitAfterWrite) Browse(file);
+                if (button == export && lanes != null && !quitAfterWrite)
+                {
+                    Toast("New Soundboard MP3 saved.");
+                    if (!offline) Browse(file);
+                }
             }
-            catch (Exception e) { Toast(e.Message); }
+            catch (Exception e)
+            {
+                if (button == export && lanes != null && !quitAfterWrite) Toast(e.Message);
+            }
             finally
             {
                 if (button == export && lanes != null)

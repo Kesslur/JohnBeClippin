@@ -38,6 +38,14 @@ The play button beside a recent clip plays the full recording and shows progress
 
 With a track focused, use **↑** or **↓** to focus another source, **Enter** to include or mute it, **←** or **→** to move by 0.1 seconds, **Shift** with those arrows to move by 0.01 seconds, and **Space** to preview or stop playback. **Esc** returns to the clip list.
 
+## Boost a quiet clip
+
+Open **Trim & export**, check the tracks you want and highlight the cut. Click **Auto** to boost that mix toward a peak of −1 dB, up to +24 dB. A louder sound outside the highlight won't affect the measurement. Use **Preview** to listen and fine-tune **Volume** from −24 to +24 dB. Start with your speakers low, especially when playing the entire recording.
+
+**Play**, **Preview** and **Export** all use the same volume setting. You can move the slider while listening. A stereo limiter controls loud peaks when boosting. **Reset** returns to 0 dB. Each time you open the editor it starts at 0 dB. Export saves a new MP3 and leaves the originals untouched.
+
+![A quiet Discord selection with a 12 dB boost in the editor](docs/volume.png)
+
 ## Open a clip to trim
 
 Click **Open clip** beside Recent clips, press **Ctrl+O**, or drop an audio file anywhere on the recorder. The editor opens local WAV, MP3, M4A, AAC, FLAC and WMA files up to 10 minutes long using Windows media codecs.
@@ -121,8 +129,8 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, cursor-centered wheel zoom, panning, synchronized trimming, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
 **-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
-**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.
+**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

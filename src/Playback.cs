@@ -133,6 +133,7 @@ namespace JohnBeClippin
             StopPreview();
             var sources = Included().Select(l => l.Source).ToArray();
             if (sources.Length == 0) return;
+            var gain = clipGain;
             int start = cut ? selected.Wave.Start : 0;
             int count = cut ? selected.Wave.End - start : frames;
             var run = new PlaybackRun { Control = button, Description = (string)button.ToolTip, Start = start, Total = count };
@@ -144,9 +145,9 @@ namespace JohnBeClippin
             trackLabel.FontFamily = new FontFamily("Consolas");
             StartPlayback(run, delegate
             {
-                if (!cut) return TrackMix.Full(sources,count);
-                // Same range and small edge fades as the exported MP3.
-                return new PcmStream(Clips.Selection(TrackMix.Cut(sources,start,count),0,count));
+                if (!cut) return gain.Listen(TrackMix.Full(sources,count));
+                // Apply the same edge fades and gain, in the same order, as export.
+                return gain.Listen(new PcmStream(Clips.Selection(TrackMix.Cut(sources,start,count),0,count)));
             });
         }
 

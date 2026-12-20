@@ -81,6 +81,9 @@ namespace JohnBeClippin
             if (pos >= end || pos + frames <= from) return;
             lock (this)
             {
+                // A late retry can fit inside the jitter tolerance. Do not
+                // slide already-consumed audio on top of the next packet.
+                if (pos + frames <= until) return;
                 // A single packet can overlap two separate button holds.
                 if (stamp == lastStamp && frames == lastFrames && from == lastFrom) return;
                 lastStamp = stamp;
@@ -124,7 +127,10 @@ namespace JohnBeClippin
                         Buffer.BlockCopy(samples, offset * 2, page.Data, start * 4, count * 4);
                         int bin = start / Bin;
                         page.Peaks[bin] = Math.Max(peak, page.Peaks[bin]);
-                        lastSignal = pos + count;
+                        // The last bin can end with silence or converter dither.
+                        int last = offset + count * 2 - 1;
+                        while (samples[last] >= -2 && samples[last] <= 2) last--;
+                        lastSignal = pos + (last - offset) / 2 + 1;
                     }
                     pos += count;
                     frames -= count;
@@ -196,7 +202,7 @@ namespace JohnBeClippin
 
         public bool HasSignal(long first)
         {
-            lock (this) return lastSignal > first;
+            lock (this) return lastSignal > Math.Max(first,firstAllowed);
         }
 
         public void Peaks(long first, int frames, int[] bars)

@@ -156,6 +156,87 @@ internal static class UiProbe
         wave.QueueDrag(30*px); // The next open must discard this pending edit.
     }
 
+    // The first and last seconds contain a loud transient. The cut between
+    // them is quiet. A second, inverted lane cancels it sample for sample.
+    static void Volume(Shell shell, StackPanel editor, string folder)
+    {
+        const int rate = History.Rate;
+        var dir = Directory.CreateDirectory(Path.Combine(folder,"Gain")).FullName;
+        var quiet = new short[8*rate];
+        for (int i=0; i<quiet.Length/2; i++)
+        {
+            double tone = Math.Sin(2*Math.PI*i*440/rate);
+            int amplitude = i < rate || i >= 3*rate ? 31000 : 1700;
+            quiet[2*i] = (short)(tone*amplitude);
+            quiet[2*i+1] = (short)(tone*amplitude*.6);
+        }
+        var paths = new[] { Path.Combine(dir,"App - Discord.wav"), Path.Combine(dir,"Microphone.wav") };
+        Clips.WriteWave(paths[0],quiet);
+        Clips.WriteWave(paths[1],quiet.Select(x => (short)-x).ToArray());
+        var clip = new Clip { Folder=dir, Tracks=paths, Requested=paths[0] };
+        shell.Edit(clip);
+        var wave = (Wave)editor.FindName("Wave0");
+        var gain = (Slider)editor.FindName("ClipGain");
+        var auto = (Button)editor.FindName("AutoGain");
+        var reset = (Button)editor.FindName("ResetGain");
+        var save = (Button)editor.FindName("Export");
+        var toggle = (Button)editor.FindName("Track1");
+        Action<Button> press = b => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Until(() => wave.HasPeaks,"Open quiet audio");
+        Check(gain.IsEnabled && gain.Value == 0 && !reset.IsEnabled,"Default volume is neutral");
+        wave.Start = rate;
+        wave.End = 3*rate;
+        wave.Edited();
+        press(auto);
+        Until(() => auto.IsEnabled,"Measure quiet selection");
+        Check(gain.Value == 24 && reset.IsEnabled,"Auto should ignore unrelated loud peaks");
+        var sample = Clips.Selection(quiet,rate,2*rate);
+        ClipGain.Apply(sample,24);
+        var preview = (Button)editor.FindName("Preview");
+        var device = Start(shell,preview,sample);
+        gain.Value=12;
+        device.Advance(rate);
+        Until(() => !device.Stopped && wave.Playhead==2*rate,"Volume adjustment keeps playback running");
+        press(preview);
+        Until(() => device.Stopped,"Stop adjusted preview");
+        var full = (short[])quiet.Clone();
+        ClipGain.Apply(full,12);
+        var play = (Button)editor.FindName("Play");
+        var playing = Start(shell,play,full);
+        press(play);
+        Until(() => playing.Stopped,"Stop adjusted full playback");
+        Snap(shell.Window,"volume");
+        press(save);
+        gain.Value=-24;
+        Until(() => save.IsEnabled,"Write boosted MP3");
+        var path = Directory.GetFiles(dir,"*.mp3").Single();
+        var decoded = AudioFile.Decode(path,3*rate,false,System.Threading.CancellationToken.None);
+        double energy = 0;
+        for (int i=rate/2; i<rate+rate/2; ++i)
+            energy += (double)decoded[i*2]*decoded[i*2];
+        double actual = 20*Math.Log10(Math.Sqrt(energy/rate)*Math.Sqrt(2)/1700);
+        Check(Math.Abs(actual-12)<1.2,"MP3 must use the gain at the time of export");
+        Check(Clips.ReadWave(paths[0]).SequenceEqual(quiet),"Boost changed the original");
+        press(reset);
+        Check(gain.Value==0 && !reset.IsEnabled,"Reset to original volume");
+        press(toggle);
+        press(auto);
+        Until(() => auto.IsEnabled,"Analyze phase cancellation");
+        Check(gain.Value==0 && ((TextBlock)shell.Window.FindName("Message")).Text.Contains("No sound"),
+            "Never boost a canceled mix");
+        press(toggle);
+        press(auto);
+        gain.Value=7;
+        Until(() => auto.IsEnabled,"Manual gain supersedes pending Auto");
+        Check(gain.Value==7,"An older analysis replaced the manual volume setting");
+        press(auto);
+        shell.Edit(clip);
+        var next=(Slider)editor.FindName("ClipGain");
+        Until(() => next.IsEnabled,"Reopen after Auto");
+        Check(next.Value==0,"Volume from another edit leaked into the new clip");
+        Console.WriteLine("Volume passed cancellation, fresh clips, Auto, boosted playback and MP3 round trip (+12 dB requested, {0:+0.00} dB measured).",actual);
+    }
+
     [STAThread]
     static int Main()
     {
@@ -612,6 +693,7 @@ internal static class UiProbe
             Check(shell.Audio.Paused && shell.Audio.Pc == null,"Pause discards replay");
             Check(!shell.TalkHeld(k => k == 5), "Pause clears the last imported Discord shortcut");
             Check(Settings.Load(folder,folder).Paused,"Pause persists");
+            Volume(shell,editor,folder);
             ((TextBox)window.FindName("Seconds")).Text = "43";
             window.Close();
             Check(Settings.Load(folder,folder).Seconds == 43,"Save typed duration on close");

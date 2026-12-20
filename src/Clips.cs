@@ -310,9 +310,11 @@ namespace JohnBeClippin
             return samples;
         }
 
-        public static void Export(string file, short[] data, int start, int length)
+        public static void Export(string file, short[] data, int start, int length, int db = 0)
         {
-            WriteMp3(file,Selection(data,start,length));
+            var samples = Selection(data,start,length);
+            ClipGain.Apply(samples,db);
+            WriteMp3(file,samples);
         }
 
         static void WriteMp3(string file, short[] samples)
