@@ -8,7 +8,7 @@ using System.Windows.Interop;
 [assembly: AssemblyProduct("JohnBeClippin")]
 [assembly: AssemblyDescription("Audio replay and Discord Soundboard clips")]
 [assembly: AssemblyCompany("Kesslur")]
-[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.7.1.0")]
 
 namespace JohnBeClippin
 {

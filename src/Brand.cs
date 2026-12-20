@@ -57,6 +57,8 @@ namespace JohnBeClippin
 
         internal static void Apply(Window window)
         {
+            var version = typeof(Brand).Assembly.GetName().Version;
+            ((System.Windows.Controls.TextBlock)window.FindName("AppVersion")).Text = "v" + version.ToString(3);
             using (var stream = Open())
             {
                 var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);

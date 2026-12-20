@@ -46,6 +46,14 @@ internal static class FirstRunProbe
             Check(shown.Text == proposed, "Show the suggested folder.");
             shown.Text = @"C:\Users\Alex\Music\JohnBeClippin";
             Snap(window, Path.Combine(home, "first-run.png"));
+            var title = (TextBlock)window.FindName("AppName");
+            var version = (TextBlock)window.FindName("AppVersion");
+            var header = (Grid)window.FindName("Header");
+            var exit = (Button)window.FindName("Exit");
+            Check(((Button)window.FindName("Folder")).Visibility == Visibility.Collapsed &&
+                Math.Abs(title.TranslatePoint(new Point(title.ActualWidth/2,0),header).X - header.ActualWidth/2) <= 1 &&
+                version.TranslatePoint(new Point(version.ActualWidth,0),header).X < exit.TranslatePoint(new Point(),header).X,
+                "First launch centers the title and keeps folder access and exit separate");
 
             string blocked = Path.Combine(root, "file");
             File.WriteAllText(blocked, "untouched");

@@ -118,15 +118,21 @@
   <Border BorderBrush="#34353C" BorderThickness="1" Background="#121317">
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="68"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Grid x:Name="Header" Background="Transparent" Margin="22,0,10,0">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Image x:Name="BrandIcon" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/>
-          <TextBlock Text="JohnBeClippin" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="11,0,0,1"/>
-        </StackPanel>
-        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="Folder" Style="{StaticResource Quiet}">
-            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource FolderMark}" Margin="0,0,9,0"/><TextBlock Text="Clips folder"/></StackPanel>
-          </Button>
+      <Grid x:Name="Header" Background="Transparent" Margin="10,0">
+        <!-- Equal side columns keep the name centered independently of the version and buttons. -->
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+        <Button x:Name="Folder" Style="{StaticResource Quiet}" HorizontalAlignment="Left" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal"><Path Style="{StaticResource FolderMark}" Margin="0,0,9,0"/><TextBlock Text="Clips folder"/></StackPanel>
+        </Button>
+        <Image x:Name="BrandIcon" HorizontalAlignment="Right" Margin="0,0,11,0" Width="36" Height="36"
+               RenderOptions.BitmapScalingMode="HighQuality"/>
+        <TextBlock x:Name="AppName" Grid.Column="1" Text="JohnBeClippin" FontSize="20" FontWeight="SemiBold"
+                   VerticalAlignment="Center" Margin="0,0,0,1"/>
+        <TextBlock x:Name="AppVersion" Grid.Column="2" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Accent}"
+                   HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,5,0,0"/>
+        <StackPanel Grid.Column="2" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="Preferences" Style="{StaticResource Quiet}" FontFamily="Segoe MDL2 Assets" Content="&#xE713;" FontSize="16" ToolTip="Settings" AutomationProperties.Name="Settings"/>
           <Border Background="#363740" Width="1" Height="19" Margin="9,0"/>
           <Button x:Name="Minimize" Style="{StaticResource Quiet}" Width="38" FontSize="12" FontFamily="Segoe MDL2 Assets" Content="&#xE921;" ToolTip="Minimize to tray and keep listening" AutomationProperties.Name="Minimize to tray"/>

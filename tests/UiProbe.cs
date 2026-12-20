@@ -113,6 +113,21 @@ internal static class UiProbe
             var shell = new Shell(config,true);
             var window = shell.Window;
             Snap(window,"empty");
+            var header = (Grid)window.FindName("Header");
+            var title = (TextBlock)window.FindName("AppName");
+            var version = (TextBlock)window.FindName("AppVersion");
+            var logo = (Image)window.FindName("BrandIcon");
+            var folderButton = (Button)window.FindName("Folder");
+            var preferences = (Button)window.FindName("Preferences");
+            Func<FrameworkElement,double> left = item => item.TranslatePoint(new Point(0,0),header).X;
+            Func<FrameworkElement,double> right = item => left(item) + item.ActualWidth;
+            Check(title.Text == "JohnBeClippin" && Math.Abs(left(title)+title.ActualWidth/2-header.ActualWidth/2) <= 1,
+                "Center the name independently of the icon, buttons and version");
+            Check(version.Text == "v" + typeof(Shell).Assembly.GetName().Version.ToString(3) &&
+                left(version)-right(title) >= 5 && left(version)-right(title) <= 12,
+                "Display the assembly version immediately after the name");
+            Check(right(folderButton) < left(logo) && right(logo) < left(title) && right(version) < left(preferences),
+                "Keep header artwork and controls separated");
             Check(config.StartWithWindows,"Startup enabled by default");
             Check(config.Hotkey == 0x24 && ((Button)window.FindName("Hotkey")).Content.ToString() == "Home",
                 "New users save with Home");

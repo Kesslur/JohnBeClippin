@@ -31,6 +31,7 @@ namespace JohnBeClippin
             window.MaxHeight = SystemParameters.WorkArea.Height;
             window.SizeToContent = SizeToContent.Height;
             var header = (Grid)window.FindName("Header");
+            ((Button)window.FindName("Folder")).Visibility = Visibility.Collapsed;
             var exit = (Button)window.FindName("Exit");
             foreach (UIElement item in ((Panel)exit.Parent).Children)
                 if (item != exit) item.Visibility = Visibility.Collapsed;
