@@ -66,6 +66,14 @@ namespace JohnBeClippin
             InvalidateVisual();
         }
 
+        internal void Detail(TrackOverview source, int offset, int count)
+        {
+            source.DetailPeaks(offset,count,peaks);
+            frames = count;
+            IsSelected = true;
+            Cursor = Cursors.Hand;
+        }
+
         public bool IsMeter;
 
         protected override void OnRender(DrawingContext dc)
@@ -118,6 +126,14 @@ namespace JohnBeClippin
             return Math.Max(0, Math.Min(frames, (int)(frames * e.GetPosition(this).X / ActualWidth)));
         }
 
+        bool NearHandle(int position)
+        {
+            // Always leave the middle of even a narrow selection draggable.
+            double radius = 7 * frames / ActualWidth;
+            if (position > Start && position < End) radius = Math.Min(radius,(End-Start)*.25);
+            return Math.Min(Math.Abs(position-Start),Math.Abs(position-End)) <= radius;
+        }
+
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             if (frames <= 0) return;
@@ -128,8 +144,7 @@ namespace JohnBeClippin
             anchor = Position(e);
             originStart = Start;
             originEnd = End;
-            double hit = 7 * frames / ActualWidth;
-            if (Math.Min(Math.Abs(anchor - Start), Math.Abs(anchor - End)) <= hit)
+            if (NearHandle(anchor))
                 drag = Math.Abs(anchor - Start) < Math.Abs(anchor - End) ? 1 : 2;
             else
             {
@@ -174,8 +189,7 @@ namespace JohnBeClippin
                 chooseOnly = false;
                 Move(pos);
             }
-            else Cursor = Math.Min(Math.Abs(pos - Start), Math.Abs(pos - End)) * ActualWidth / frames <= 7 ?
-                Cursors.SizeWE : Cursors.Hand;
+            else Cursor = NearHandle(pos) ? Cursors.SizeWE : Cursors.Hand;
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

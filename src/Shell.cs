@@ -105,6 +105,7 @@ namespace JohnBeClippin
                 if (bound) Shortcuts.UnregisterHotKey(handle, ActionId);
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
                 if (pendingRead != null) pendingRead.Cancel();
+                if (playingTone != null) playingTone.Cancel();
                 StopPreview();
                 Audio.Dispose();
                 if (monitor != null) monitor.Dispose();

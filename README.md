@@ -23,6 +23,22 @@ The recorder and editor below show generated test audio. The mic starts off on a
 
 With a track focused, use **↑** or **↓** to switch sources, **←** or **→** to move by 0.1 seconds, **Shift** with those arrows to move by 0.01 seconds, and **Space** to preview. **Esc** returns to the clip list.
 
+## Open a clip to trim
+
+Click **Open clip** beside Recent clips, press **Ctrl+O**, or drop an audio file anywhere on the recorder. The editor opens local WAV, MP3, M4A, AAC, FLAC and WMA files up to 10 minutes long using Windows media codecs.
+
+- Click the waveform to move the selection. Drag either end to trim, or use the length slider and the 0.1-second controls. For files over 30 seconds, **Fine trim** magnifies a 12-second window around the selection.
+- Use **Preview** to check the cut, then **Export Soundboard MP3**. The editor selects the new MP3 in Explorer. Exports from standalone files go in **Clips folder → Exports**, leaving your source unchanged. The file opens as one track and is released when you leave the editor.
+- To reopen a multitrack recording, drop its entire clip folder or open an original WAV in its **Tracks** folder. The editor restores the other channels. Exports from a recording stay in that recording's folder.
+
+![Fine trimming an imported audio file in the Soundboard editor](docs/detail.png)
+
+## Change the clip saved sound
+
+Open **Settings → Clip saved sound** to select **Chime**, **Pop**, **Click** or **Off**. Set the volume and click **Preview** to listen. Choose **Choose file…** to use up to the first three seconds of a local audio file. Keep that file in place so the sound is available after restarting. If it cannot be loaded, the app uses Chime.
+
+The confirmation plays after a recording is saved, including when you use the hotkey in the tray. A failed save stays silent. Repeated saves restart the sound, and a manual MP3 export does not play it. In the tray, the icon tooltip shows the most recent save time in place of the normal Windows success balloon.
+
 ## Delete a clip
 
 Click the red trash can beside **Trim & export**. Check the timestamp and the numbers of WAV and MP3 files, then select **Delete clip**. **Cancel** or **Esc** leaves the clip untouched.
@@ -39,7 +55,7 @@ The settings gear controls startup and your clips folder. Changes save immediate
 
 When upgrading from JohnClipper, close the previous app first so it releases the save hotkey. The new version reads the previous preferences on first launch and keeps your existing clips folder. Existing users keep their save key and clips folder. Your previous push-to-talk key moves to **In-game**. A new install suggests **Music → JohnBeClippin**. Canceling setup exits without recording and asks again on your next launch.
 
-![Startup and folder preferences](docs/settings.png)
+![Startup, clips folder and save sound preferences](docs/settings.png)
 
 ## Microphone and push to talk
 
@@ -50,6 +66,7 @@ When upgrading from JohnClipper, close the previous app first so it releases the
 - Auto reads the local voice preference in `%APPDATA%\discord\phoenix\roaming_prefs.json` while recording in push-to-talk mode. It never modifies Discord. Other clients, voice-activity mode, unsupported combinations or format changes can leave the Discord slot unassigned. Use **Set key** in that case. Pick a different save hotkey if one overlaps a talk key.
 
 ## Controls and files
+
 - Select **Windows default** to follow the default input, or choose a specific mic. Changing microphone mode or device clears the pending mic track. Turning off **Split by app** clears the pending isolated tracks. The PC mix remains available.
 - Minimize to keep listening in the notification area. Click the tray icon to restore the window or right-click it for quick actions. **Pause** and **Exit** discard unsaved audio. The close button exits.
 - Settings live in `%LOCALAPPDATA%\JohnBeClippin\Settings.xml`. The app has no network or upload feature. It never captures video.
@@ -62,7 +79,7 @@ When upgrading from JohnClipper, close the previous app first so it releases the
 - Windows [captures process trees](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params). Audio that an app has already mixed, including different people in a Discord call or tabs in one browser, can share one track.
 - For separate speaker recordings in a server voice channel, get everyone's permission and use a dedicated bot such as [Craig](https://craig.chat/get-started/). That recording happens separately from this app. [Discord does not allow bots to join group DMs](https://docs.discord.com/developers/topics/oauth2#bot-users).
 - A new or very brief sound may begin before Windows reports its app. Check **PC audio** for the start of the sound, Windows notifications, and other audio without an identifiable app. Protected content and exclusive audio paths may be unavailable.
-- If Windows cannot open the all-output stream, the app reports the fallback to the default playback device. In this mode previews can also be captured. Use headphones to avoid acoustic echo when using a microphone.
+- If Windows cannot open the all-output stream, the app reports the fallback to the default playback device. In this mode previews and confirmation sounds can also be captured in later clips. Use headphones to avoid acoustic echo when using a microphone.
 - If the mic cannot start, check the selected device and **Settings → Privacy & security → Microphone** in Windows. On Windows N, MP3 export may need the Media Feature Pack. WAVs are written first.
 
 ## Build and verify
@@ -77,6 +94,6 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** exercises replay timing, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, synchronized trimming and file handling. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+**-Test** exercises replay timing, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, synchronized trimming, file decoding, imported crops and simulated confirmation sounds. To test a short quiet chime on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
 **-Stress** uses synthetic audio and temporary files for buffer resizing, concurrent saves, rapid editor changes, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

@@ -33,6 +33,10 @@ namespace JohnBeClippin
         Lane[] lanes;
         Lane selected;
         int frames;
+        const int DetailFrames = History.Rate * 12;
+        Wave detail;
+        TextBlock detailTime;
+        int detailStart;
         TextBlock range, duration, rulerMid, rulerEnd, exportName;
         Button preview, export;
         Slider length;
@@ -85,6 +89,8 @@ namespace JohnBeClippin
                     if (lane != null) lane.Source = null;
             selected = null;
             lanes = null;
+            detail = null;
+            detailTime = null;
             editing = null;
             frames = 0;
             var root = Panel("Editor");
@@ -207,6 +213,20 @@ namespace JohnBeClippin
                 };
                 rows.Children.Add(row);
                 btn.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { TrackKey(lane,e); };
+            }
+            if (clip.Imported)
+            {
+                detailStart = -1;
+                detailTime = Text("",true);
+                detailTime.Visibility = Visibility.Collapsed;
+                detailTime.Margin = new Thickness(9,11,0,2);
+                detailTime.Foreground = Color("Accent");
+                panel.Children.Add(detailTime);
+                detail = new Wave { Height = 100, Margin = new Thickness(9,5,9,0),
+                    Visibility = Visibility.Collapsed, Chosen = () => lanes[0].Label.Focus(),
+                    Edited = () => SetRange(detailStart + detail.Start,detailStart + detail.End) };
+                root.RegisterName("Detail",detail);
+                panel.Children.Add(detail);
             }
             var hint = Text(clip.Imported ? "Click to move the selection. Drag either edge to trim." :
                 "Choose a track. Drag the highlight to move it or drag either edge to trim.",true);
@@ -417,6 +437,21 @@ namespace JohnBeClippin
                 lane.Wave.Start = start;
                 lane.Wave.End = end;
                 lane.Wave.InvalidateVisual();
+            }
+            if (detail != null && frames > 30 * History.Rate)
+            {
+                if (detailStart < 0 || start < detailStart || end > detailStart + DetailFrames)
+                {
+                    selected.Row.Height = 90;
+                    detailStart = Math.Max(0, Math.Min(frames - DetailFrames, (start + end - DetailFrames) / 2));
+                    detail.Detail(selected.Source,detailStart,DetailFrames);
+                    detailTime.Text = String.Format("Fine trim   ·   {0:0.00}s – {1:0.00}s",
+                        detailStart/44100.0, (detailStart + DetailFrames)/44100.0);
+                    detailTime.Visibility = detail.Visibility = Visibility.Visible;
+                }
+                detail.Start = start - detailStart;
+                detail.End = end - detailStart;
+                detail.InvalidateVisual();
             }
             updating = true;
             length.Minimum = Math.Min(.1,frames/44100.0);

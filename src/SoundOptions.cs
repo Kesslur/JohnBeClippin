@@ -10,9 +10,10 @@ namespace JohnBeClippin
 {
     internal sealed partial class Shell
     {
-        internal Action<short[]> SoundOutput;
+        internal Action<short[], CancellationToken> SoundOutput;
         const int ToneFrames = 3 * History.Rate;
-        int playingSounds;
+        CancellationTokenSource playingTone;
+        readonly SemaphoreSlim soundSlot = new SemaphoreSlim(1,1);
         bool pickingTone;
         string cachedTonePath, toneWarning;
         short[] cachedTone;
@@ -30,6 +31,7 @@ namespace JohnBeClippin
                 int level = (int)Math.Round(slider.Value);
                 if (level == settings.SoundVolume) return;
                 settings.SoundVolume = level;
+                if (level == 0 && playingTone != null) playingTone.Cancel();
                 SyncSounds();
                 if (!slider.IsMouseCaptureWithin) Changed();
             };
@@ -43,7 +45,7 @@ namespace JohnBeClippin
             Label("ToneName").Text = custom ? Path.GetFileName(settings.CustomSound) : settings.SaveSound;
             Btn("ToneChoice").ToolTip = custom ? settings.CustomSound : "Select a sound or turn it off";
             Btn("ToneChoice").IsEnabled = Btn("ToneCustom").IsEnabled = !pickingTone;
-            Btn("TonePreview").IsEnabled = enabled && !pickingTone && settings.SoundVolume > 0 && playingSounds == 0;
+            Btn("TonePreview").IsEnabled = enabled && !pickingTone && settings.SoundVolume > 0 && playingTone == null;
             Find<Slider>("ToneVolume").IsEnabled = enabled;
             Label("ToneLevel").Text = settings.SoundVolume + "%";
             var hint = Label("ToneHint");
@@ -73,6 +75,7 @@ namespace JohnBeClippin
 
         internal void SetTone(string name)
         {
+            if (playingTone != null) playingTone.Cancel();
             settings.SaveSound = name;
             toneWarning = null;
             Changed();
@@ -122,13 +125,20 @@ namespace JohnBeClippin
             var play = SoundOutput;
             string name = settings.SaveSound, file = settings.CustomSound;
             int volume = settings.SoundVolume;
-            if (play == null || closing || name == "Off" || volume == 0 || playingSounds >= 2) return;
-            playingSounds++;
+            if (play == null || closing || name == "Off" || volume == 0) return;
+            // A new save restarts a long custom cue. Avoid layering sounds or
+            // accumulating a playback queue during rapid saves.
+            if (playingTone != null) playingTone.Cancel();
+            var current = playingTone = new CancellationTokenSource();
+            var token = current.Token;
+            bool acquired = false;
             SyncSounds();
             short[] cached = file == cachedTonePath ? cachedTone : null;
             string problem = null;
             try
             {
+                await soundSlot.WaitAsync(token);
+                acquired = true;
                 await Task.Run(() =>
                 {
                     short[] samples;
@@ -148,25 +158,32 @@ namespace JohnBeClippin
                         for (int i = 0; i < samples.Length; i++) adjusted[i] = (short)(samples[i] * volume / 100);
                         samples = adjusted;
                     }
-                    play(samples);
-                });
+                    token.ThrowIfCancellationRequested();
+                    play(samples,token);
+                },token);
                 if (name == "Custom" && cached != null && settings.CustomSound == file && cachedTonePath != file)
                 {
                     cachedTonePath = file;
                     cachedTone = cached;
                 }
             }
+            catch (OperationCanceledException) { }
             catch (Exception e) { problem = e.Message; }
             finally
             {
-                playingSounds--;
-                if (!closing)
+                if (acquired) soundSlot.Release();
+                if (playingTone == current)
                 {
-                    if (settings.SaveSound == name && settings.CustomSound == file)
-                        toneWarning = problem;
-                    SyncSounds();
-                    if (previewSound && problem != null) Toast(problem);
+                    playingTone = null;
+                    if (!closing)
+                    {
+                        if (settings.SaveSound == name && settings.CustomSound == file)
+                            toneWarning = problem;
+                        SyncSounds();
+                        if (previewSound && problem != null) Toast(problem);
+                    }
                 }
+                current.Dispose();
             }
         }
     }

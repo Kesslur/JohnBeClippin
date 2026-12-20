@@ -79,6 +79,22 @@ namespace JohnBeClippin
             }
         }
 
+        // The detail waveform is only used for a long standalone import.
+        // Reuse that snapshot without re-decoding the file or allocating a cut.
+        internal void DetailPeaks(int start, int count, int[] peaks)
+        {
+            if (importedPcm == null || count < 1 || start < 0 || start > Frames - count)
+                throw new ArgumentOutOfRangeException("start");
+            int i = start * 2;
+            for (int bar = 0; bar < peaks.Length; bar++)
+            {
+                int peak = 0;
+                int end = (start + count * (bar + 1) / peaks.Length) * 2;
+                while (i < end) peak = Math.Max(peak, Math.Abs((int)importedPcm[i++]));
+                peaks[bar] = peak;
+            }
+        }
+
         public short[] ReadCut(int start, int count)
         {
             if (importedPcm != null)

@@ -32,7 +32,7 @@ internal static class SoundProbe
             if (args.Length == 1 && args[0] == "--play")
             {
                 var quiet = ClipSound.Make(0).Select(s => (short)(s/4)).ToArray();
-                ClipSound.Play(quiet);
+                ClipSound.Play(quiet,System.Threading.CancellationToken.None);
                 Console.WriteLine("Windows played the test confirmation and released the output.");
             }
             return 0;

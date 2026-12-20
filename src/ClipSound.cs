@@ -79,9 +79,10 @@ namespace JohnBeClippin
 
         // Run on a worker. A separate waveOut handle leaves the editor's
         // SoundPlayer preview alone. Hold the header and PCM until completion.
-        internal static unsafe void Play(short[] samples)
+        internal static unsafe void Play(short[] samples, CancellationToken cancel)
         {
             Validate(samples);
+            cancel.ThrowIfCancellationRequested();
             const uint Mapper = 0xffffffff, CallbackEvent = 0x50000;
             const int Done = 1, InQueue = 16;
             var format = new WaveFormat { Tag = 1, Channels = 2, Rate = Rate,
@@ -101,9 +102,14 @@ namespace JohnBeClippin
                     {
                         Check(waveOutWrite(device, &header, size));
                         int wait = 2000 + (int)(samples.Length * 500L / Rate);
+                        var handles = new WaitHandle[] { signal, cancel.WaitHandle };
                         while ((header.Flags & Done) == 0)
-                            if (!signal.WaitOne(wait) && (header.Flags & Done) == 0)
+                        {
+                            int result = WaitHandle.WaitAny(handles,wait);
+                            if (result == 1) return; // Reset and release the old cue before the next one.
+                            if (result == WaitHandle.WaitTimeout && (header.Flags & Done) == 0)
                                 throw new TimeoutException("The playback device did not finish the clip sound.");
+                        }
                     }
                     finally
                     {

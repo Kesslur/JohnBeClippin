@@ -79,7 +79,7 @@ internal static class UiProbe
             Snap(window,"settings");
             int sounds = 0;
             short[] heard = null;
-            shell.SoundOutput = samples => { heard = samples; System.Threading.Interlocked.Increment(ref sounds); };
+            shell.SoundOutput = (samples, token) => { heard = samples; System.Threading.Interlocked.Increment(ref sounds); };
             var tonePreview = (Button)window.FindName("TonePreview");
             Check(config.SaveSound == "Chime" && config.SoundVolume == 70,"Default saved sound and volume");
             ((Slider)window.FindName("ToneVolume")).Value = 40;
@@ -87,7 +87,18 @@ internal static class UiProbe
             Click(window,"TonePreview");
             Until(() => tonePreview.IsEnabled && sounds == 1,"Preview selected sound");
             Check(ClipSound.Make(1).Select(v => (short)(v * 40 / 100)).SequenceEqual(heard), "Apply volume without changing Windows volume");
+            int interrupted = 0;
+            var realSink = shell.SoundOutput;
+            shell.SoundOutput = (samples, token) =>
+            {
+                System.Threading.Interlocked.Increment(ref interrupted);
+                if (token.WaitHandle.WaitOne(2000)) System.Threading.Interlocked.Increment(ref interrupted);
+            };
+            Click(window,"TonePreview");
+            Until(() => interrupted == 1, "Preview reached the output");
             shell.SetTone("Off");
+            Until(() => interrupted == 2, "Mute immediately stops an active cue");
+            shell.SoundOutput = realSink;
             Check(!tonePreview.IsEnabled && Settings.Load(folder,folder).SaveSound == "Off", "Mute persists");
             shell.SetTone("Chime");
             Check(Settings.Load(folder,folder).SoundVolume == 40, "Sound level persists");
@@ -279,6 +290,22 @@ internal static class UiProbe
             wave = (Wave)editor.FindName("Wave0");
             Until(() => wave.HasPeaks,"Reopen exported MP3");
             Check(wave.End == roundtrip.Length/2, "Short MP3 loads at its own duration");
+            string longer = Path.Combine(folder,"Voice recording.wav");
+            var three = new short[speech.Length * 3];
+            for (int j = 0; j < 3; j++) speech.CopyTo(three,speech.Length*j);
+            Clips.WriteWave(longer,three);
+            shell.OpenClip(longer);
+            var detail = (Wave)editor.FindName("Detail");
+            wave = (Wave)editor.FindName("Wave0");
+            Until(() => detail.HasPeaks && wave.HasPeaks, "Long imports have a fine trim view");
+            wave.Start = 19 * History.Rate;
+            wave.End = 21 * History.Rate;
+            wave.Edited();
+            Check(detail.Start == 5 * History.Rate && detail.End == 7 * History.Rate, "Detail recenters on a distant selection");
+            detail.End -= 4410;
+            detail.Edited();
+            Check(wave.End == 21 * History.Rate - 4410, "Fine trim updates full selection");
+            Snap(window,"detail");
             for (int j = 0; j < 15; j++) shell.OpenClip(j%2 == 0 ? other : output);
             shell.OpenClip(clip.Folder);
             Until(() => ((Wave)editor.FindName("Wave4")).HasPeaks, "Folder drop restores all tracks after rapid imports");
