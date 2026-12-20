@@ -14,13 +14,19 @@ internal static class SoundProbe
     {
         try
         {
+            Check(ClipSound.Names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 5, "Five distinct preset names");
             for (int i=0; i<ClipSound.Names.Length; i++)
             {
+                string name = ClipSound.Names[i];
                 short[] samples = ClipSound.Make(i);
+                Check(samples.Length % 2 == 0 && samples.Length < 44100, name + " must be a short stereo sound");
                 int peak = samples.Max(v => Math.Abs((int)v));
-                Check(peak > 1000 && peak <= 12000, "Audible confirmation with headroom");
-                Check(samples.Length % 2 == 0 && samples.Length < 44100, "Short stereo sound");
-                Check(samples.First()==0 && samples.Last()==0, "No edge clicks");
+                double rmsDb = 10 * Math.Log10(samples.Average(v => (double)v * v) / (32768.0 * 32768.0));
+                Console.WriteLine("{0}: peak {1}, RMS {2:0.0} dBFS",name,peak,rmsDb);
+                Check(peak >= 26000 && peak <= 28500, name + " needs a strong peak with headroom");
+                Check(rmsDb >= -13 && rmsDb <= -10, name + " should match the other presets in level");
+                Check(samples[0] == 0 && samples[1] == 0 && samples[samples.Length-2] == 0 &&
+                    samples[samples.Length-1] == 0, name + " should fade both stereo channels");
             }
             bool invalid = false;
             try { ClipSound.Prepare(new short[100]); }
@@ -31,7 +37,7 @@ internal static class SoundProbe
             Console.WriteLine("Sound presets, clipping protection, fade and silence checks passed.");
             if (args.Length == 1 && args[0] == "--play")
             {
-                var quiet = ClipSound.Make(0).Select(s => (short)(s/4)).ToArray();
+                var quiet = ClipSound.Make(0).Select(s => (short)(s/12)).ToArray();
                 ClipSound.Play(quiet,System.Threading.CancellationToken.None);
                 Console.WriteLine("Windows played the test confirmation and released the output.");
             }

@@ -82,7 +82,8 @@ internal static class EditorStress
             .Select(i => MakeWave(folder,"App - " + i,7*Rate)).ToArray());
         shell.Edit(many);
         var waves = Enumerable.Range(0,12).Select(i => Named<Wave>("Wave"+i)).ToArray();
-        var buttons = Enumerable.Range(0,12).Select(i => Named<Button>("Track"+i)).ToArray();
+        var buttons = Enumerable.Range(0,12).Select(i => Named<Button>("Solo"+i)).ToArray();
+        var include = Enumerable.Range(0,12).Select(i => Named<Button>("Track"+i)).ToArray();
         Until(() => waves.All(w=>w.HasPeaks),"Canceled load clobbered latest clip");
         var length = Named<Slider>("Duration");
         var shift = ((DockPanel)length.Parent).Children.OfType<Button>().ToArray();
@@ -93,6 +94,12 @@ internal static class EditorStress
             int index = random.Next(waves.Length);
             Click(buttons[index]);
             Check(waves[index].IsSelected && waves.Count(w => w.IsSelected) == 1,"Exactly one track selected");
+            int added = (index + 1 + random.Next(11)) % 12;
+            Click(include[added]);
+            Check(waves[index].IsSelected && waves[added].IsSelected && waves.Count(w => w.IsSelected)==2,
+                "Add a track while retaining solo source");
+            Click(include[index]);
+            Check(waves[added].IsSelected && !waves[index].IsSelected,"Remove one of two selected tracks");
             length.Value = n%7 == 0 ? .1 : n%7 == 1 ? 4.9 : .1+random.NextDouble()*4.8;
             Click(shift[n%2]);
             var sample = waves[index];

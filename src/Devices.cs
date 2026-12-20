@@ -299,6 +299,13 @@ namespace JohnBeClippin
             }
         }
 
+        internal static bool IsDiscord(string image)
+        {
+            return String.Equals(image, "Discord", StringComparison.OrdinalIgnoreCase) ||
+                   String.Equals(image, "DiscordPTB", StringComparison.OrdinalIgnoreCase) ||
+                   String.Equals(image, "DiscordCanary", StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static List<AudioApp> Targets(Dictionary<int, bool> sessions,
             Dictionary<int, ProcessInfo> processes, int self)
         {
@@ -316,8 +323,11 @@ namespace JohnBeClippin
                     if (excluded.Contains(node.Id)) break;
                     if (root != null && !String.Equals(node.Image, root.Image, StringComparison.OrdinalIgnoreCase))
                         break;
-                    // Keep Electron/browser apps stable if an audio subprocess restarts.
                     root = node;
+                    // Discord renderers can expose independent audio. Keep the
+                    // actual PID without guessing who or what is playing. Other
+                    // browser apps keep their stable root across renderer restarts.
+                    if (IsDiscord(node.Image)) break;
                 }
                 if (root == null) continue;
                 AudioApp app;
@@ -326,7 +336,7 @@ namespace JohnBeClippin
                 app.Active |= session.Value;
             }
 
-            // Distinct executables in one tree can also own sessions. An active
+            // Multiple processes in one tree can own sessions. An active
             // ancestor already captures its descendants. Drop idle launchers if
             // only their child is playing so the child keeps its own name.
             var hidden = new HashSet<int>();
@@ -336,7 +346,9 @@ namespace JohnBeClippin
                 {
                     AudioApp parent;
                     if (node.Id == root.Pid || !roots.TryGetValue(node.Id, out parent)) continue;
-                    if (!parent.Active && root.Active) hidden.Add(parent.Pid);
+                    // A new renderer can still report idle when its session
+                    // opens. Keep it available to arm beside an active sibling.
+                    if (!parent.Active && (root.Active || IsDiscord(root.Name))) hidden.Add(parent.Pid);
                     else hidden.Add(root.Pid);
                 }
             }

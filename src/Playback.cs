@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -99,7 +100,7 @@ namespace JohnBeClippin
             AutomationProperties.SetName(run.Control,run.Description);
             foreach (var lane in lanes) lane.Wave.ShowPosition(-1);
             if (detail != null) detail.ShowPosition(-1);
-            trackLabel.Text = lanes.Length == 1 ? "1 track" : lanes.Length + " tracks";
+            trackLabel.Text = TrackCount();
             trackLabel.ClearValue(TextBlock.ForegroundProperty);
             trackLabel.ClearValue(TextBlock.FontSizeProperty);
             trackLabel.ClearValue(TextBlock.FontFamilyProperty);
@@ -130,9 +131,10 @@ namespace JohnBeClippin
             var button = cut ? preview : playFull;
             if (playback != null && playback.Control == button) { StopPreview(); return; }
             StopPreview();
-            var source = selected.Source;
+            var sources = Included().Select(l => l.Source).ToArray();
+            if (sources.Length == 0) return;
             int start = cut ? selected.Wave.Start : 0;
-            int count = cut ? selected.Wave.End - start : source.Frames;
+            int count = cut ? selected.Wave.End - start : frames;
             var run = new PlaybackRun { Control = button, Description = (string)button.ToolTip, Start = start, Total = count };
             button.Content = "Stop";
             button.ToolTip = "Stop playback";
@@ -142,9 +144,9 @@ namespace JohnBeClippin
             trackLabel.FontFamily = new FontFamily("Consolas");
             StartPlayback(run, delegate
             {
-                if (!cut) return source.FullTrack();
+                if (!cut) return TrackMix.Full(sources,count);
                 // Same range and small edge fades as the exported MP3.
-                return new PcmStream(Clips.Selection(source.ReadCut(start,count),0,count));
+                return new PcmStream(Clips.Selection(TrackMix.Cut(sources,start,count),0,count));
             });
         }
 

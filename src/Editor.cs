@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -15,7 +16,9 @@ namespace JohnBeClippin
         sealed class Lane
         {
             internal string File, Title;
-            internal Button Label;
+            internal Button Label, Solo;
+            internal bool Included, Pc, App, Mic, Combined;
+            internal Border Check;
             internal Border Row;
             internal TextBlock Mark;
             internal Wave Wave;
@@ -35,7 +38,7 @@ namespace JohnBeClippin
         TextBlock range, duration, rulerMid, rulerEnd, exportName;
         Button preview, export;
         Slider length;
-        bool updating;
+        bool updating, exporting;
         CancellationTokenSource pendingRead;
 
         void ClearEditor()
@@ -69,6 +72,20 @@ namespace JohnBeClippin
         {
             ClearEditor();
             editing = clip;
+            exporting = false;
+            // Full mix is a library convenience. Prefer independent originals
+            // unless someone explicitly opened the pre-mixed file.
+            var files = clip.Tracks;
+            if (!clip.Imported)
+            {
+                var names = files.Select(Clip.FileName).ToArray();
+                bool separate = names.Contains("PC audio") && names.Contains("Microphone");
+                files = files.Where(f => !separate || Clip.FileName(f) != "Full mix" ||
+                    String.Equals(f,clip.Requested,StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => String.Equals(f,clip.Requested,StringComparison.OrdinalIgnoreCase) ? 0 :
+                        Clip.FileName(f) == "Full mix" ? 1 : Clip.FileName(f) == "PC audio" ? 2 :
+                        Clip.FileName(f) == "Microphone" ? 3 : 4).ToArray();
+            }
             Panel("Home").Visibility = Visibility.Collapsed;
             Box("Notice").Visibility = Visibility.Collapsed;
             var root = Panel("Editor");
@@ -77,8 +94,8 @@ namespace JohnBeClippin
             var back = Button("‹   All clips",Home,"Quiet");
             DockPanel.SetDock(back,Dock.Left);
             header.Children.Add(back);
-            var folder = Button(clip.Imported ? "Show file" : "Show files",
-                () => Browse(clip.Imported ? clip.Tracks[0] : clip.Folder),"Quiet");
+            var folder = Button(clip.Imported && files.Length == 1 ? "Show file" : "Show files",
+                () => Browse(clip.Imported && files.Length == 1 ? files[0] : clip.Folder),"Quiet");
             DockPanel.SetDock(folder,Dock.Right);
             header.Children.Add(folder);
             var title = Text("Soundboard editor");
@@ -88,20 +105,21 @@ namespace JohnBeClippin
             root.Children.Add(header);
             if (clip.Imported)
             {
-                var filename = Text(Path.GetFileName(clip.Tracks[0]));
-                filename.ToolTip = clip.Tracks[0];
+                var filename = Text(files.Length == 1 ? Path.GetFileName(files[0]) :
+                    "Synchronized files   ·   All tracks start at 0s");
+                filename.ToolTip = String.Join(Environment.NewLine,files);
                 filename.Foreground = Color("Accent");
                 filename.Margin = new Thickness(2,0,2,10);
                 root.Children.Add(filename);
             }
 
-            lanes = new Lane[clip.Tracks.Length];
+            lanes = new Lane[files.Length];
             var panel = new StackPanel();
             root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(14,15,14,13), Child = panel });
             var heading = new DockPanel { Margin = new Thickness(10,0,lanes.Length > 5 ? 22 : 10,10) };
             trackLabel = Text(lanes.Length == 1 ? "1 track" : lanes.Length + " tracks");
             root.RegisterName("PlaybackTime",trackLabel);
-            trackLabel.Width = 146;
+            trackLabel.Width = 177;
             trackLabel.Height = 20;
             trackLabel.FontWeight = FontWeights.SemiBold;
             heading.Children.Add(trackLabel);
@@ -122,51 +140,64 @@ namespace JohnBeClippin
             int apps = 0;
             for (int i = 0; i < lanes.Length; i++)
             {
-                var file = clip.Tracks[i];
-                var name = Clip.FileName(file);
+                string file = files[i], name = Clip.FileName(file);
                 bool app = !clip.Imported && name.StartsWith("App - ",StringComparison.Ordinal);
-                var lane = new Lane { File = file, Title = clip.Imported ? "Audio" : app ? name.Substring(6) : name };
+                var lane = new Lane { File = file, App = app, Mic = !clip.Imported && name == "Microphone",
+                    Pc = !clip.Imported && name == "PC audio", Combined = !clip.Imported && name == "Full mix" };
+                lane.Title = lane.Mic ? "You · Mic" : app ? name.Substring(6) :
+                    clip.Imported && lanes.Length == 1 ? "Audio" : name;
                 lanes[i] = lane;
-                Brush tint = clip.Imported || name == "Full mix" ? Color("Accent") : name == "PC audio" ? Brushes.LightSkyBlue :
-                    name == "Microphone" ? Brushes.LightPink : AppColor(apps++);
-                string icon = clip.Imported || name == "Full mix" ? "\uE8D6" : name == "PC audio" ? "\uE767" :
-                    name == "Microphone" ? "\uE720" : "\uECAA";
-                var btn = lane.Label = Button("", () => SelectLane(lane), "Quiet");
+                Brush tint = lane.Pc ? Brushes.LightSkyBlue : lane.Mic ? Brushes.LightPink :
+                    lane.Combined || (clip.Imported && i == 0) ? Color("Accent") : AppColor(apps++);
+                var btn = lane.Label = Button("", () => ToggleLane(lane,false), "Quiet");
                 root.RegisterName("Track"+i,btn);
-                btn.ToolTip = "Select " + name + " for playback and export";
-                btn.Width = 146;
+                btn.ToolTip = "Include or mute " + name;
+                btn.Width = 126;
                 btn.IsEnabled = false;
-                btn.Padding = new Thickness(4,0,5,0);
+                btn.Padding = new Thickness(4,0,4,0);
                 btn.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                AutomationProperties.SetName(btn, "Select " + name);
+                AutomationProperties.SetName(btn, "Include " + lane.Title);
                 var caption = new DockPanel();
-                var glyph = Text(icon);
-                glyph.Style = Style("Symbol");
-                glyph.Foreground = tint;
-                glyph.FontSize = 15;
-                caption.Children.Add(glyph);
                 var mark = lane.Mark = Text("");
                 mark.FontFamily = new FontFamily("Segoe MDL2 Assets");
-                mark.FontSize = 12;
-                mark.Width = 15;
-                mark.Foreground = tint;
-                DockPanel.SetDock(mark,Dock.Right);
-                caption.Children.Add(mark);
+                mark.FontSize = 11;
+                mark.FontWeight = FontWeights.Bold;
+                mark.Foreground = Window.Background;
+                mark.HorizontalAlignment = HorizontalAlignment.Center;
+                var check = lane.Check = new Border { Width=17, Height=17, Child=mark,
+                    BorderBrush=tint, BorderThickness=new Thickness(1), CornerRadius=new CornerRadius(4),
+                    VerticalAlignment=VerticalAlignment.Center, Margin=new Thickness(0,0,9,0) };
+                caption.Children.Add(check);
                 var label = Text(lane.Title);
                 label.FontSize = 13;
                 caption.Children.Add(label);
                 btn.Content = caption;
+                var solo = lane.Solo = Button("Solo", () => ToggleLane(lane,true), "Quiet");
+                root.RegisterName("Solo"+i,solo);
+                solo.ToolTip = "Listen to and export only " + lane.Title;
+                AutomationProperties.SetName(solo, "Solo " + lane.Title);
+                solo.Width = 43;
+                solo.FontSize = 12;
+                solo.MinHeight = 27;
+                solo.Height = 27;
+                solo.Margin = new Thickness(0,0,8,0);
+                solo.Padding = new Thickness(2,0,2,0);
+                solo.IsEnabled = false;
+                solo.BorderBrush = Color("Rule");
+                solo.Visibility = Show(lanes.Length > 1);
+                if (lanes.Length == 1) btn.Width = 177;
                 var wave = lane.Wave = new Wave {
-                    Tint = tint, Chosen = delegate { btn.Focus(); SelectLane(lane); },
+                    Tint = tint, Chosen = delegate { btn.Focus(); FocusLane(lane); },
                     Edited = delegate { SetRange(lane.Wave.Start, lane.Wave.End); },
                     Margin = new Thickness(0,3,0,3)
                 };
                 root.RegisterName("Wave"+i,wave);
                 var line = new DockPanel();
                 line.Children.Add(btn);
+                line.Children.Add(solo);
                 line.Children.Add(wave);
                 var row = lane.Row = new Border {
-                    Height = clip.Imported ? 148 : lanes.Length < 3 ? 87 : lanes.Length < 5 ? 63 : 51,
+                    Height = clip.Imported && lanes.Length == 1 ? 148 : lanes.Length < 3 ? 87 : lanes.Length < 5 ? 63 : 51,
                     Margin = new Thickness(0,2,0,2), Padding = new Thickness(8,1,8,1),
                     CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
                     Child = line
@@ -183,13 +214,14 @@ namespace JohnBeClippin
                 detailTime.Foreground = Color("Accent");
                 panel.Children.Add(detailTime);
                 detail = new Wave { Height = 100, Margin = new Thickness(9,5,9,0),
-                    Visibility = Visibility.Collapsed, Chosen = () => lanes[0].Label.Focus(),
+                    Visibility = Visibility.Collapsed, Chosen = () => selected.Label.Focus(),
                     Edited = () => SetRange(detailStart + detail.Start,detailStart + detail.End) };
                 root.RegisterName("Detail",detail);
                 panel.Children.Add(detail);
             }
-            var hint = Text(clip.Imported ? "Click to move the selection. Drag either edge to trim." :
-                "Choose a track. Drag the highlight to move it or drag either edge to trim.",true);
+            var hint = Text(lanes.Length == 1 ? "Drag the highlight to move it or either edge to trim." :
+                "Check tracks to mix them. Use Solo to hear one track. Drag the edges to trim.",true);
+            hint.TextWrapping = TextWrapping.Wrap;
             hint.Margin = new Thickness(9,10,0,0);
             panel.Children.Add(hint);
 
@@ -270,8 +302,12 @@ namespace JohnBeClippin
             actions.Children.Add(export);
             panel.Children.Add(actions);
             var help = Text(editing.Imported ?
-                "Export up to 4.9 seconds to the Exports folder inside your clips folder. The original file stays unchanged." :
-                "The MP3 includes only the selected track, up to 4.9 seconds. Original WAVs stay in Tracks.",true);
+                "Exports save to the Exports folder inside your clips folder. Your original files stay unchanged." :
+                lanes.Any(l => l.Pc) && lanes.Any(l => l.App) ?
+                "PC audio includes all apps. Choosing an app turns PC audio off. You can mix your mic with either." :
+                "The MP3 uses the checked tracks. Your original WAVs stay in Tracks.",true);
+            if (!editing.Imported && settings.Mode > 0 && !lanes.Any(l => l.Mic || l.Combined))
+                help.Text += " This recording has no microphone track.";
             help.TextWrapping = TextWrapping.Wrap;
             help.Margin = new Thickness(2,12,6,0);
             root.Children.Add(help);
@@ -282,6 +318,7 @@ namespace JohnBeClippin
             var cancel = pendingRead = new CancellationTokenSource();
             var tracks = lanes;
             bool imported = editing.Imported;
+            int remaining = TrackOverview.ImportLimit;
             try
             {
                 foreach (var lane in tracks)
@@ -289,40 +326,47 @@ namespace JohnBeClippin
                     if (closing || cancel.IsCancellationRequested) return;
                     try
                     {
-                        var overview = await Task.Run(() => new TrackOverview(lane.File,cancel.Token,imported),cancel.Token);
+                        var overview = await Task.Run(() =>
+                            new TrackOverview(lane.File,cancel.Token,imported,remaining),cancel.Token);
                         if (closing || cancel.IsCancellationRequested) return;
-                        if (frames != 0 && overview.Frames != frames)
+                        if (!imported && frames != 0 && overview.Frames != frames)
                             throw new InvalidDataException("Track length differs from the other channels.");
-                        frames = overview.Frames;
+                        frames = Math.Max(frames,overview.Frames);
+                        if (imported) remaining -= overview.Frames;
                         lane.Source = overview;
-                        lane.Wave.Load(overview);
-                        lane.Label.IsEnabled = true;
-                        if (selected == null)
-                        {
-                            rulerMid.Text = (frames/88200.0).ToString("0.##") + "s";
-                            rulerEnd.Text = (frames/44100.0).ToString("0.##") + "s";
-                            length.IsEnabled = playFull.IsEnabled = preview.IsEnabled = export.IsEnabled = true;
-                            SelectLane(lane);
-                            SetRange(lane.Wave.Start,lane.Wave.End);
-                        }
-                        else
-                        {
-                            lane.Wave.Start = selected.Wave.Start;
-                            lane.Wave.End = selected.Wave.End;
-                            Highlight(lane);
-                        }
                     }
                     catch (OperationCanceledException) { return; }
                     catch (Exception e)
                     {
                         if (closing || cancel.IsCancellationRequested) return;
+                        lane.Mark.Foreground = Brushes.Orange;
                         lane.Mark.Text = "\uE7BA";
                         lane.Row.ToolTip = e.Message;
                         Toast(lane.Title + " is unavailable. " + e.Message);
                     }
                 }
-                if (selected == null) range.Text = imported ? "Could not open this file. Try another clip." :
-                    "No readable tracks. Check the original WAV files.";
+                // Publish the complete timeline together. A slow second read
+                // must not change the mix after playback or export starts.
+                selected = tracks.FirstOrDefault(l => l.Source != null);
+                if (selected == null)
+                {
+                    range.Text = imported ? "Could not open the audio. Try another clip." :
+                        "No readable tracks. Check the original WAV files.";
+                    return;
+                }
+                foreach (var lane in tracks.Where(l => l.Source != null))
+                {
+                    lane.Wave.Load(lane.Source,frames);
+                    lane.Label.IsEnabled = lane.Solo.IsEnabled = true;
+                    lane.Included = imported || lane == selected ||
+                        (editing.Requested == null && selected.Pc && lane.Mic);
+                }
+                rulerMid.Text = (frames/88200.0).ToString("0.##") + "s";
+                rulerEnd.Text = (frames/44100.0).ToString("0.##") + "s";
+                length.IsEnabled = true;
+                RefreshMix();
+                int first = tracks.Where(l => l.Included).Max(l => l.Wave.Start);
+                SetRange(first,Math.Min(frames,first+Clips.Limit));
             }
             finally
             {
@@ -331,32 +375,75 @@ namespace JohnBeClippin
             }
         }
 
-        void Highlight(Lane lane)
+        Lane[] Included()
         {
-            bool on = lane == selected;
-            lane.Wave.IsSelected = on;
-            lane.Row.Background = on ? Color("Rule") : Window.Background;
-            lane.Row.BorderBrush = on ? lane.Wave.Tint : Brushes.Transparent;
-            lane.Mark.Text = on ? "\uE73E" : "";
-            lane.Label.Foreground = on ? Color("Ink") : Color("Muted");
-            lane.Wave.InvalidateVisual();
+            return lanes.Where(l => l.Included).ToArray();
         }
 
-        void SelectLane(Lane lane)
+        string TrackCount()
         {
-            if (selected == lane || !lane.Wave.HasPeaks) return;
-            StopPreview();
-            var previous = selected;
-            selected = lane;
-            if (previous != null) Highlight(previous);
-            Highlight(selected);
-            exportName.Text = editing.Imported ? "Export Soundboard MP3" : "Export " + lane.Title + " MP3";
-            export.ToolTip = exportName.Text;
-            playFull.ToolTip = "Play " + lane.Title + " from start to finish";
-            preview.ToolTip = "Play only the highlighted selection (up to 4.9 seconds)";
-            AutomationProperties.SetName(playFull, "Play full " + lane.Title);
+            return lanes.Length == 1 ? (lanes[0].Included ? "1 track" : "Track muted") :
+                Included().Length + " of " + lanes.Length + " selected";
+        }
+
+        void RefreshMix()
+        {
+            var mix = Included();
+            foreach (var lane in lanes.Where(l => l.Source != null))
+            {
+                bool on = lane.Included;
+                lane.Wave.IsSelected = on;
+                lane.Row.Background = on ? Color("Rule") : Window.Background;
+                lane.Row.BorderBrush = on ? lane.Wave.Tint : Brushes.Transparent;
+                lane.Check.Background = on ? lane.Wave.Tint : Brushes.Transparent;
+                lane.Mark.Text = on ? "\uE73E" : "";
+                lane.Label.Foreground = on ? Color("Ink") : Color("Muted");
+                lane.Solo.Foreground = on && mix.Length == 1 ? lane.Wave.Tint : Color("Muted");
+                lane.Solo.Background = on ? Window.Background : Brushes.Transparent;
+                lane.Solo.BorderBrush = on && mix.Length == 1 ? lane.Wave.Tint : Color("Rule");
+                AutomationProperties.SetItemStatus(lane.Label,on ? "Included" : "Muted");
+                lane.Wave.InvalidateVisual();
+            }
+            trackLabel.Text = TrackCount();
+            playFull.IsEnabled = preview.IsEnabled = mix.Length > 0;
+            export.IsEnabled = mix.Length > 0 && !exporting;
+            string title = mix.Length == 1 ? mix[0].Title : "mix";
+            exportName.Text = mix.Length == 0 ? "Select a track" : mix.Length > 1 ?
+                "Export mix MP3" : editing.Imported ? "Export Soundboard MP3" : "Export " + title + " MP3";
+            string names = String.Join(", ",mix.Select(l => l.Title));
+            export.ToolTip = names.Length == 0 ? exportName.Text : "Export " + names;
+            playFull.ToolTip = "Play " + names + " from start to finish";
+            preview.ToolTip = "Preview the highlighted selection (up to 4.9 seconds)";
+            AutomationProperties.SetName(playFull, "Play full " + title);
             AutomationProperties.SetName(export, exportName.Text);
-            AutomationProperties.SetName(preview, "Preview " + lane.Title);
+            AutomationProperties.SetName(preview, "Preview " + title);
+        }
+
+        void FocusLane(Lane lane)
+        {
+            if (selected == lane || lane.Source == null) return;
+            selected = lane;
+            if (detail != null && detail.HasPeaks)
+            {
+                detailStart = -1;
+                SetRange(lane.Wave.Start,lane.Wave.End);
+            }
+        }
+
+        void ToggleLane(Lane lane, bool solo)
+        {
+            if (lane.Source == null) return;
+            StopPreview();
+            bool include = solo || !lane.Included;
+            // The PC loopback already contains the isolated applications.
+            // Never double those signals or layer a pre-mixed master.
+            if (include)
+                foreach (var other in lanes)
+                    if (solo || lane.Combined || other.Combined || (lane.Pc && other.App) || (lane.App && other.Pc))
+                        other.Included = false;
+            lane.Included = include;
+            FocusLane(include ? lane : lanes.FirstOrDefault(l => l.Included) ?? lane);
+            RefreshMix();
         }
 
         void TrackKey(Lane lane, KeyEventArgs e)
@@ -365,7 +452,7 @@ namespace JohnBeClippin
             int step = Keyboard.Modifiers == ModifierKeys.Shift ? 441 : 4410;
             if (e.Key == Key.Left || e.Key == Key.Right)
             {
-                SelectLane(lane);
+                FocusLane(lane);
                 Shift(e.Key == Key.Left ? -step : step);
             }
             else if (e.Key == Key.Up || e.Key == Key.Down)
@@ -375,13 +462,17 @@ namespace JohnBeClippin
                 {
                     if (!lanes[i].Wave.HasPeaks) continue;
                     lanes[i].Label.Focus();
-                    SelectLane(lanes[i]);
+                    FocusLane(lanes[i]);
                     break;
                 }
             }
+            else if (e.Key == Key.Enter)
+            {
+                if (!e.IsRepeat) ToggleLane(lane,false);
+            }
             else if (e.Key == Key.Space)
             {
-                SelectLane(lane);
+                FocusLane(lane);
                 if (!e.IsRepeat)
                 {
                     if (playback != null) StopPreview();
@@ -415,11 +506,12 @@ namespace JohnBeClippin
             {
                 if (detailStart < 0 || start < detailStart || end > detailStart + DetailFrames)
                 {
-                    selected.Row.Height = 90;
+                    if (lanes.Length == 1) selected.Row.Height = 90;
+                    detail.Tint = selected.Wave.Tint;
                     detailStart = Math.Max(0, Math.Min(frames - DetailFrames, (start + end - DetailFrames) / 2));
                     detail.Detail(selected.Source,detailStart,DetailFrames);
                     detailTime.Text = String.Format("Fine trim   ·   {0:0.00}s – {1:0.00}s",
-                        detailStart/44100.0, (detailStart + DetailFrames)/44100.0);
+                        detailStart/44100.0, (detailStart + DetailFrames)/44100.0) + (lanes.Length > 1 ? "   ·   " + selected.Title : "");
                     detailTime.Visibility = detail.Visibility = Visibility.Visible;
                 }
                 detail.Start = start - detailStart;
@@ -441,27 +533,37 @@ namespace JohnBeClippin
             StopPreview();
             var button = export;
             button.IsEnabled = false;
-            var source = selected.Source;
+            exporting = true;
+            var mix = Included();
+            var sources = mix.Select(l => l.Source).ToArray();
             int start = selected.Wave.Start, count = selected.Wave.End - start;
             work++;
             try
             {
                 bool imported = editing.Imported;
                 string directory = imported ? Path.Combine(settings.Folder,"Exports") : editing.Folder;
-                string name = Clip.FileName(selected.File);
+                string name = mix.Length > 1 ? "Mix" : Clip.FileName(mix[0].File);
                 if (imported && name.Length > 64) name = name.Substring(0,Char.IsHighSurrogate(name[63]) ? 63 : 64);
                 string stamp = DateTime.Now.ToString(imported ? "yyyy-MM-dd HH-mm-ss-fff" : "HH-mm-ss-fff");
                 string file = Path.Combine(directory, name + " - cut " + stamp + ".mp3");
                 await Task.Run(() =>
                 {
                     if (imported) Directory.CreateDirectory(directory);
-                    Clips.Export(file,source.ReadCut(start,count),0,count);
+                    Clips.Export(file,TrackMix.Cut(sources,start,count),0,count);
                 });
                 Toast("New Soundboard MP3 saved.");
                 if (!offline && !quitAfterWrite) Browse(file);
             }
             catch (Exception e) { Toast(e.Message); }
-            finally { button.IsEnabled = true; Finished(); }
+            finally
+            {
+                if (button == export && lanes != null)
+                {
+                    exporting = false;
+                    button.IsEnabled = lanes.Any(l => l.Included);
+                }
+                Finished();
+            }
         }
     }
 }

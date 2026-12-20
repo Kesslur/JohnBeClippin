@@ -358,7 +358,8 @@ namespace JohnBeClippin
         {
             if (state.DiscordKey.HasValue && settings.DiscordAuto && settings.Mode == 2)
                 SetDetectedDiscord(state.DiscordKey.Value);
-            bool inputChanged = defaultInput != state.Input;
+            // The first scan reports the endpoint the recorder just opened.
+            bool inputChanged = defaultInput != null && defaultInput != state.Input;
             defaultInput = state.Input;
             if (state.Devices != null) devices = state.Devices;
             bool fallback = Audio.EndpointOnly;

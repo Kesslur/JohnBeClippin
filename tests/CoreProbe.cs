@@ -211,12 +211,16 @@ internal static class CoreProbe
         mic.Accept(Stamp(past+441),samples,441);
         mic.Accept(Stamp(past+882),samples,441);
         Check(mic.Speaking && !mic.Buffer.HasSignal(0),"Ignore delayed pre-press packets");
-        long t = History.Now + 441;
+        long t = History.Now;
+        // A real driver delivers an already captured packet, never a future one.
+        while (History.Now < t+441) System.Threading.Thread.Sleep(1);
         mic.Accept(Stamp(t),samples,441);
         held = false;
-        mic.Accept(Stamp(t+441),samples,441);
+        long released = History.Now;
+        mic.ObserveGate(false,released);
+        mic.Accept(Stamp(released),samples,441);
         Equal(mic.Buffer.Read(t,441),samples,"PTT passes stereo while held");
-        Check(!mic.Speaking && !Clips.Audible(mic.Buffer.Read(t+441,441)),"PTT stops immediately");
+        Check(!mic.Speaking && !Clips.Audible(mic.Buffer.Read(released,441)),"PTT stops immediately");
         var open = new Channel(-1,"Voice",null,2,null);
         t = History.Now + 441;
         open.Accept(Stamp(t),samples,441);

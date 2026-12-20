@@ -36,13 +36,62 @@ internal static class DevicesProbe
             { 7, false }, { 8, true }, { 9, true }, { 10, true }, { 14, false }, { 15, true }
         };
         var targets = Devices.Targets(sessions, processes, 2);
-        Check(targets.Count == 4, "Unexpected target count");
-        Check(targets[0].Pid == 3 && targets[0].Active, "Discord children did not merge");
-        Check(targets[1].Pid == 8 && targets[1].Active, "Active game not isolated");
-        Check(targets[2].Pid == 10 && targets[3].Pid == 14 && !targets[3].Active, "Stale parent PID");
+        Check(targets.Count == 5, "Unexpected target count");
+        Check(targets.Exists(a => a.Pid == 5 && a.Active && a.Name == "Discord") &&
+              targets.Exists(a => a.Pid == 6 && !a.Active), "Discord renderers were combined");
+        Check(targets.Exists(a => a.Pid == 8 && a.Active), "Active game not isolated");
+        Check(targets.Exists(a => a.Pid == 10) && targets.Exists(a => a.Pid == 14 && !a.Active), "Stale parent PID");
         sessions[7] = true;
         targets = Devices.Targets(sessions, processes, 2);
-        Check(targets.Count == 4 && targets[1].Pid == 7, "Nested active sessions overlap");
+        Check(targets.Count == 5 && targets.Exists(a => a.Pid == 7) && !targets.Exists(a => a.Pid == 8),
+            "Nested active sessions overlap");
+
+        // Keep the same sibling sessions alive as their shared parent starts
+        // and stops playing. An included parent already captures both children.
+        sessions = new Dictionary<int, bool> { { 5, true }, { 6, true } };
+        foreach (string image in new[] { "Discord", "discordPTB", "DiscordCanary" })
+        {
+            for (int pid = 3; pid <= 6; ++pid) processes[pid].Image = image;
+            foreach (bool parentActive in new[] { false, true, false })
+            {
+                sessions[3] = parentActive;
+                targets = Devices.Targets(sessions, processes, 2);
+                if (parentActive)
+                    Check(targets.Count == 1 && targets[0].Pid == 3, "Discord ancestor recorded twice");
+                else
+                    Check(targets.Count == 2 && targets[0].Pid == 5 && targets[1].Pid == 6,
+                        "Independent Discord processes were combined or lost");
+            }
+        }
+        sessions[6] = false;
+        targets = Devices.Targets(sessions, processes, 2);
+        Check(targets.Count == 2 && targets.Exists(a => a.Pid == 6 && !a.Active),
+            "An idle parent prevented arming a new sibling session");
+        sessions[6] = true;
+        for (int pid = 3; pid <= 6; ++pid) processes[pid].Image = "Browser";
+        targets = Devices.Targets(sessions, processes, 2);
+        Check(targets.Count == 1 && targets[0].Pid == 3 && targets[0].Active,
+            "Non-Discord browser renderers no longer share one stable target");
+
+        // Exhaust every session combination across the two Discord branches.
+        // Walking up from each active source must find exactly one loopback.
+        for (int pid = 3; pid <= 6; ++pid) processes[pid].Image = "Discord";
+        for (int state = 0; state < 81; ++state)
+        {
+            sessions.Clear();
+            int flags = state;
+            for (int pid = 3; pid <= 6; ++pid, flags /= 3)
+                if (flags % 3 != 0) sessions[pid] = flags % 3 == 2;
+            targets = Devices.Targets(sessions, processes, 2);
+            foreach (var session in sessions)
+            {
+                if (!session.Value) continue;
+                int captures = 0;
+                for (int pid = session.Key; pid > 1; pid = processes[pid].Parent)
+                    if (targets.Exists(a => a.Pid == pid && a.Active)) ++captures;
+                Check(captures == 1, "Missing or duplicate Discord capture for session state " + state);
+            }
+        }
         Console.WriteLine("Grouping passed");
     }
 
@@ -69,6 +118,7 @@ internal static class DevicesProbe
             return;
         }
         TestGrouping();
+        if (args.Length == 1 && args[0] == "--grouping-only") return;
         foreach (bool input in new[] { false, true })
         {
             var devices = input ? Devices.Inputs() : Devices.Outputs();

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -131,6 +132,23 @@ namespace JohnBeClippin
                 Btn("Talk").Foreground = (active & 1) != 0 ? Color("Mint") : Color("Ink");
                 Btn("DiscordTalk").Foreground = (active & 2) != 0 ? Color("Mint") : Color("Ink");
             }
+            if (settings.Mode > 0)
+            {
+                var input = Audio.Mic;
+                bool ready = !Audio.Paused && input != null && input.Ready;
+                bool open = ready && (settings.Mode == 1 || input.Speaking);
+                bool signal = open && input.Buffer.HasSignal(now - History.Rate / 3);
+                long first = Math.Max(Audio.Since,now - (long)Audio.Seconds * History.Rate);
+                bool buffered = ready && !open && input.Buffer.HasSignal(first);
+                bool silentHold = ready && !open && !buffered && Volatile.Read(ref input.Buffer.HeldThrough) > first;
+                var badge = Label("MicStatus");
+                badge.Foreground = signal || buffered ? Color("Mint") :
+                    open || silentHold ? Wave.MarkerColor : Color("Muted");
+                badge.Text = Audio.Paused ? "Paused" : !ready ? "Waiting for mic" :
+                    buffered ? "Mic in replay" : silentHold ? "No mic signal" :
+                    !open ? "Waiting for key" : signal ? "Mic live" :
+                    settings.Mode == 2 ? "Key held · no signal" : "No signal";
+            }
             Label("Issue").Visibility = Show(error != null);
             Label("Issue").Text = error ?? "";
             Label("Status").Text = status;
@@ -204,7 +222,9 @@ namespace JohnBeClippin
                 var title = Text(when);
                 title.FontWeight = FontWeights.SemiBold;
                 lines.Children.Add(title);
-                var names = Text(String.Join("  ·  ", clip.Tracks.Select(p => Clip.FileName(p).Replace("App - ",""))),true);
+                var names = Text(String.Join("  ·  ", clip.Tracks.Select(Clip.FileName)
+                    .Where(n => n != "Full mix" || clip.Tracks.Length == 1)
+                    .Select(n => n == "Microphone" ? "You" : n.Replace("App - ",""))),true);
                 names.ToolTip = names.Text;
                 names.Margin = new Thickness(0,2,0,0);
                 lines.Children.Add(names);

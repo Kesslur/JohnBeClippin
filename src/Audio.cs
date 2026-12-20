@@ -27,9 +27,10 @@ namespace JohnBeClippin
         Page[] pages;
         readonly List<WeakReference<Reservation>> pending = new List<WeakReference<Reservation>>();
         long until, lastSignal;
+        internal long HeldThrough;
         long firstAllowed;
         int duration;
-        long lastStamp;
+        long lastStamp, lastFrom;
         int lastFrames;
 
         public static long Frame(long ticks100ns)
@@ -73,18 +74,24 @@ namespace JohnBeClippin
             }
         }
 
-        public void Append(long stamp, short[] samples, int frames)
+        public void Append(long stamp, short[] samples, int frames, long from = 0, long end = long.MaxValue)
         {
             long pos = Frame(stamp);
+            if (pos >= end || pos + frames <= from) return;
             lock (this)
             {
-                // Discard identical driver retries before compensating for jitter.
-                // A retry of a snapped packet would otherwise add a second tail.
-                if (stamp == lastStamp && frames == lastFrames) return;
+                // A single packet can overlap two separate button holds.
+                if (stamp == lastStamp && frames == lastFrames && from == lastFrom) return;
                 lastStamp = stamp;
                 lastFrames = frames;
-                if (until > 0 && Math.Abs(pos - until) <= Rate / 500) pos = until;
-                int skip = (int)Math.Min(frames, Math.Max(0, Math.Max(firstAllowed, until) - pos));
+                lastFrom = from;
+                // Compensate for jitter only inside a hold. Never slide a sample
+                // across either edge or close a short gap between two presses.
+                if (until > 0 && Math.Abs(pos - until) <= Rate / 500 &&
+                    Math.Min(pos, until) >= from && Math.Max(pos, until) + frames <= end) pos = until;
+                frames = (int)Math.Min(frames, end - pos);
+                long first = Math.Max(from, Math.Max(firstAllowed, until));
+                int skip = (int)Math.Min(frames, Math.Max(0, first - pos));
                 pos += skip;
                 int offset = skip * 2;
                 frames -= skip;
@@ -232,30 +239,53 @@ namespace JohnBeClippin
         public bool Running { get { return cancel != null; } }
         volatile ManualResetEvent cancel;
         readonly Func<bool> gate;
+        struct Hold { public long From, End; }
+        readonly Queue<Hold> completed;
         long pressedAt;
 
-        public Channel(int pid, string name, string id, int seconds, Func<bool> gate)
+        public Channel(int pid, string name, string id, int seconds, Func<bool> gate, History history = null)
         {
             Name = name;
             DeviceId = id;
             Pid = pid;
             LastSeen = History.Now;
-            Buffer = new History(seconds, LastSeen);
+            Buffer = history ?? new History(seconds, LastSeen);
             this.gate = gate;
+            if (gate != null) completed = new Queue<Hold>();
         }
 
-        // Gate by both the assigned button and the capture timestamp. A delayed
-        // driver may deliver multiple pre-press packets while the key is down.
+        void PollGate() { ObserveGate(gate(), History.Now); }
+
+        // Record button transitions on the capture thread, even if the device
+        // batches its packets. The queue contains timestamps only, never audio.
+        internal void ObserveGate(bool down, long now)
+        {
+            if (down || Speaking) Volatile.Write(ref Buffer.HeldThrough, now);
+            if (down == Speaking) return;
+            if (down) pressedAt = now;
+            else if (now > pressedAt)
+            {
+                // Bound state during a prolonged driver stall.
+                if (completed.Count == 128) completed.Dequeue();
+                completed.Enqueue(new Hold { From = pressedAt, End = now });
+            }
+            Speaking = down;
+        }
+
         internal void Accept(long t, short[] data, int frames)
         {
-            if (gate != null)
+            if (gate == null) { Buffer.Append(t, data, frames); return; }
+            PollGate();
+            // Delivery can lag behind key-up. Accept only the frames that were
+            // captured during a measured hold, including partial edge packets.
+            long pos = History.Frame(t);
+            while (completed.Count > 0 && completed.Peek().End <= pos) completed.Dequeue();
+            foreach (var hold in completed)
             {
-                bool down = gate();
-                if (down && !Speaking) pressedAt = History.Now;
-                Speaking = down;
-                if (!down || History.Frame(t) < pressedAt) return;
+                if (hold.From >= pos + frames) break;
+                Buffer.Append(t, data, frames, hold.From, hold.End);
             }
-            Buffer.Append(t, data, frames);
+            if (Speaking) Buffer.Append(t, data, frames, pressedAt, Buffer.HeldThrough);
         }
 
         public void Start()
@@ -267,7 +297,9 @@ namespace JohnBeClippin
             {
                 try
                 {
-                    Wasapi.Run(Pid, DeviceId, signal, Accept, delegate { Ready = true; });
+                    if (completed != null) completed.Clear();
+                    Wasapi.Run(Pid, DeviceId, signal, Accept, delegate { Ready = true; },
+                        gate == null ? null : (Action)PollGate);
                     if (!signal.WaitOne(0)) Error = "Audio device disconnected.";
                 }
                 catch (Exception e) { if (!signal.WaitOne(0)) Error = e.Message; }
@@ -305,6 +337,7 @@ namespace JohnBeClippin
         public Channel Pc, Mic;
         public Channel[] Apps;
         public DateTime Time;
+        public bool MicHeld;
         readonly Dictionary<Channel,Func<short[]>> pending = new Dictionary<Channel,Func<short[]>>();
 
         internal void Reserve(Channel c)
@@ -361,12 +394,18 @@ namespace JohnBeClippin
 
         public void SetMic(int mode, string device)
         {
-            if (Mic != null) Mic.Stop();
-            Mic = null;
+            if (Mic != null && Mic.Running && MicMode == mode && MicId == device) return;
             MicMode = mode;
             MicId = device;
-            if (Paused || mode == 0) return;
-            Mic = new Channel(-1, "Microphone", device, Seconds, mode == 2 ? IsHeld : null);
+            RestartMic(null);
+        }
+
+        void RestartMic(History history)
+        {
+            if (Mic != null) Mic.Stop();
+            Mic = null;
+            if (Paused || MicMode == 0) return;
+            Mic = new Channel(-1, "Microphone", MicId, Seconds, MicMode == 2 ? IsHeld : null, history);
             Mic.Start();
         }
 
@@ -420,21 +459,24 @@ namespace JohnBeClippin
 
             if (Mic != null)
             {
-                if (inputChanged && String.IsNullOrEmpty(MicId)) SetMic(MicMode, MicId);
+                // Following Windows to a new default device must not erase
+                // the part of the replay already captured on the old device.
+                if (inputChanged && String.IsNullOrEmpty(MicId)) RestartMic(Mic.Buffer);
                 else Retry(Mic, now);
             }
             if (!Separate || current == null) return;
             retired.RemoveAll(c => !c.Buffer.HasSignal(now - (Seconds + 1) * History.Rate));
+            // A Discord parent stream includes its children. Stop a superseded
+            // capture before opening the replacement to avoid recording both.
+            foreach (var c in apps.Values.Where(old => Devices.IsDiscord(old.Name) &&
+                !current.Any(app => app.Pid == old.Pid && app.Name == old.Name)).ToArray())
+                Retire(c, now);
             foreach (AudioApp a in current)
             {
                 if ((!a.Active && !a.Opening) || a.Pid <= 0) continue;
                 Channel c;
                 if (apps.TryGetValue(a.Pid, out c) && c.Name != a.Name)
-                {
-                    c.Stop();
-                    retired.Add(c);
-                    apps.Remove(a.Pid);
-                }
+                    Retire(c, now);
                 if (!apps.TryGetValue(a.Pid, out c))
                 {
                     c = retired.FirstOrDefault(old => old.Pid == a.Pid && old.Name == a.Name && !old.Running);
@@ -447,11 +489,14 @@ namespace JohnBeClippin
                 Retry(c, now);
             }
             foreach (var c in apps.Values.Where(a => a.LastSeen < now - 3 * History.Rate).ToArray())
-            {
-                c.Stop();
-                apps.Remove(c.Pid);
-                if (c.Buffer.HasSignal(now - Seconds * History.Rate)) retired.Add(c);
-            }
+                Retire(c, now);
+        }
+
+        void Retire(Channel c, long now)
+        {
+            c.Stop();
+            apps.Remove(c.Pid);
+            if (c.Buffer.HasSignal(now - Seconds * History.Rate)) retired.Add(c);
         }
 
         static void Retry(Channel c, long now)
@@ -467,6 +512,7 @@ namespace JohnBeClippin
             long start = Math.Max(Since, now - Seconds * History.Rate);
             if (Paused || now - start < History.Rate / 10) return null;
             var take = new Take { Pc = Pc, Mic = Mic, Apps = apps.Values.Concat(retired).ToArray(),
+                MicHeld = Mic != null && MicMode == 2 && Volatile.Read(ref Mic.Buffer.HeldThrough) > start,
                 First = start, Frames = (int)(now - start), Time = DateTime.Now };
             take.Reserve(Pc);
             take.Reserve(Mic);

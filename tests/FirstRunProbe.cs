@@ -84,6 +84,16 @@ internal static class FirstRunProbe
             FirstRun.SaveFolder(next, proposed);
             Check(Directory.Exists(proposed) && Settings.Load(root, music).Folder == proposed,
                   "The suggested folder can be created and selected later.");
+            var legacySounds = new[] { "Chime","Pop","Click","Off" };
+            var migrated = new[] { "Prism","Arcade","Shutter","Off" };
+            for (int i=0; i<legacySounds.Length; ++i)
+            {
+                next.SaveSound = legacySounds[i];
+                next.SoundVolume = 94;
+                next.Save();
+                var loaded = Settings.Load(root,music);
+                Check(loaded.SaveSound == migrated[i] && loaded.SoundVolume == 94,"Migrate saved sound preset");
+            }
             var shell = new Shell(next, true);
             app.MainWindow = shell.Window;
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;

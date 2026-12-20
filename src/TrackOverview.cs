@@ -14,10 +14,10 @@ namespace JohnBeClippin
         readonly string path;
         readonly DateTime modified;
         readonly short[] importedPcm;
-        const int ImportLimit = 10 * 60 * History.Rate;
+        internal const int ImportLimit = 10 * 60 * History.Rate;
         static readonly SemaphoreSlim ImportSlot = new SemaphoreSlim(1,1);
 
-        public TrackOverview(string path, CancellationToken cancel, bool imported = false)
+        public TrackOverview(string path, CancellationToken cancel, bool imported = false, int remaining = ImportLimit)
         {
             this.path = path;
             // Keep an imported snapshot for exact preview and export, without
@@ -25,7 +25,11 @@ namespace JohnBeClippin
             if (imported)
             {
                 ImportSlot.Wait(cancel);
-                try { importedPcm = AudioFile.Decode(path, ImportLimit, false, cancel); }
+                try
+                {
+                    if (remaining < 1) throw new InvalidDataException("Choose up to 10 minutes across all tracks.");
+                    importedPcm = AudioFile.Decode(path, Math.Min(ImportLimit,remaining), false, cancel);
+                }
                 finally { ImportSlot.Release(); }
             }
             using (var f = imported ? null : new BinaryReader(File.OpenRead(path)))
@@ -79,17 +83,17 @@ namespace JohnBeClippin
             }
         }
 
-        // The detail waveform is only used for a long standalone import.
+        // The detail waveform also supplies aligned peaks for padded imports.
         // Reuse that snapshot without re-decoding the file or allocating a cut.
         internal void DetailPeaks(int start, int count, int[] peaks)
         {
-            if (importedPcm == null || count < 1 || start < 0 || start > Frames - count)
+            if (importedPcm == null || count < 1 || start < 0 || start > ImportLimit - count)
                 throw new ArgumentOutOfRangeException("start");
             int i = start * 2;
             for (int bar = 0; bar < peaks.Length; bar++)
             {
                 int peak = 0;
-                int end = (start + count * (bar + 1) / peaks.Length) * 2;
+                int end = Math.Min(Frames, start + (int)((long)count * (bar + 1) / peaks.Length)) * 2;
                 while (i < end) peak = Math.Max(peak, Math.Abs((int)importedPcm[i++]));
                 peaks[bar] = peak;
             }

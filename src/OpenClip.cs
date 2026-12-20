@@ -25,8 +25,7 @@ namespace JohnBeClippin
                 e.Handled = true;
                 if (!CanOpenClip()) return;
                 var files = e.Data.GetData(DataFormats.FileDrop) as string[];
-                if (files == null || files.Length != 1) { Toast("Drop one audio file or clip folder at a time."); return; }
-                OpenClip(files[0]);
+                OpenFiles(files);
             };
         }
 
@@ -38,12 +37,18 @@ namespace JohnBeClippin
 
         string PickAudioFile(string title)
         {
+            var files = PickAudioFiles(title,false);
+            return files == null ? null : files[0];
+        }
+
+        string[] PickAudioFiles(string title, bool multiple)
+        {
             var picker = new OpenFileDialog
             {
-                Title = title, Multiselect = false, CheckFileExists = true, RestoreDirectory = true,
+                Title = title, Multiselect = multiple, CheckFileExists = true, RestoreDirectory = true,
                 Filter = "Audio files|*.mp3;*.wav;*.m4a;*.aac;*.flac;*.wma|MP3 files|*.mp3|WAV files|*.wav"
             };
-            return picker.ShowDialog(Window) == true ? picker.FileName : null;
+            return picker.ShowDialog(Window) == true ? picker.FileNames : null;
         }
 
         void PickClip()
@@ -51,8 +56,40 @@ namespace JohnBeClippin
             if (!CanOpenClip()) return;
             try
             {
-                string file = PickAudioFile("Open an audio clip to trim");
-                if (file != null) OpenClip(file);
+                OpenFiles(PickAudioFiles("Open one clip or select synchronized audio tracks",true));
+            }
+            catch (Exception e) { Toast(e.Message); }
+        }
+
+        static string AudioPath(string selection)
+        {
+            string path = Path.GetFullPath(selection);
+            if (!File.Exists(path)) throw new FileNotFoundException("Choose an existing audio file.");
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext != ".wav" && ext != ".mp3" && ext != ".m4a" && ext != ".aac" && ext != ".flac" && ext != ".wma")
+                throw new InvalidDataException("Choose a WAV, MP3, M4A, AAC, FLAC or WMA file.");
+            return path;
+        }
+
+        internal void OpenFiles(string[] files)
+        {
+            if (!CanOpenClip() || files == null || files.Length == 0) return;
+            if (files.Length == 1) { OpenClip(files[0]); return; }
+            try
+            {
+                if (files.Length > 16) throw new InvalidDataException("Choose up to 16 synchronized files.");
+                var paths = files.Select(AudioPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var folder = new FileInfo(paths[0]).Directory;
+                // Reopen a native recording as a unit to retain its PC/app overlap rules.
+                if (folder.Name.Equals("Tracks", StringComparison.OrdinalIgnoreCase) &&
+                    folder.Parent != null && folder.Parent.Name.StartsWith("Clip ", StringComparison.OrdinalIgnoreCase) &&
+                    paths.All(p => String.Equals(Path.GetDirectoryName(p),folder.FullName,StringComparison.OrdinalIgnoreCase) &&
+                        Path.GetExtension(p).Equals(".wav",StringComparison.OrdinalIgnoreCase) && IsOriginal(p)))
+                {
+                    OpenClip(folder.FullName);
+                    return;
+                }
+                Edit(new Clip { Folder = folder.FullName, Tracks = paths, Imported = true });
             }
             catch (Exception e) { Toast(e.Message); }
         }
@@ -77,10 +114,8 @@ namespace JohnBeClippin
                     Edit(recording);
                     return;
                 }
-                if (!File.Exists(path)) throw new FileNotFoundException("This file was moved or deleted.");
+                path = AudioPath(path);
                 string ext = Path.GetExtension(path).ToLowerInvariant();
-                if (ext != ".wav" && ext != ".mp3" && ext != ".m4a" && ext != ".aac" && ext != ".flac" && ext != ".wma")
-                    throw new InvalidDataException("Choose a WAV, MP3, M4A, AAC, FLAC or WMA file.");
                 var parent = new FileInfo(path).Directory;
                 if (ext == ".wav" && parent.Name.Equals("Tracks",StringComparison.OrdinalIgnoreCase) &&
                     parent.Parent != null && parent.Parent.Name.StartsWith("Clip ",StringComparison.OrdinalIgnoreCase) &&
@@ -89,8 +124,7 @@ namespace JohnBeClippin
                     var recording = Clip.Load(parent.Parent.FullName);
                     if (recording != null)
                     {
-                        recording.Tracks = recording.Tracks.OrderByDescending(
-                            f => f.Equals(path,StringComparison.OrdinalIgnoreCase)).ToArray();
+                        recording.Requested = path;
                         Edit(recording);
                         return;
                     }

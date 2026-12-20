@@ -43,14 +43,15 @@ namespace JohnBeClippin
 
     internal sealed class Wasapi
     {
-        const int Rate = 44100;
+        const int Rate = History.Rate;
         const uint Loopback = 0x00020000, EventCallback = 0x00040000, ConvertPcm = 0x80000000;
         const int Silent = 2, BadTimestamp = 4;
 
         // Positive PID includes that process tree. -2 includes all output except
         // this process tree (so preview playback stays out). 0 and -1 are physical
         // playback loopback and microphone, respectively. Runs on the caller's MTA.
-        public static void Run(int pid, string deviceId, WaitHandle stop, Action<long, short[], int> audio, Action ready)
+        public static void Run(int pid, string deviceId, WaitHandle stop, Action<long, short[], int> audio,
+            Action ready, Action pollGate = null)
         {
             if (pid < -2) throw new ArgumentOutOfRangeException("pid");
             if (stop.WaitOne(0)) return;
@@ -82,8 +83,9 @@ namespace JohnBeClippin
                     Check(client.SetEventHandle(available.SafeWaitHandle.DangerousGetHandle()), "Set audio event");
                     Check(client.Start(), "Start audio");
                     running = true;
+                    if (pollGate != null) pollGate();
                     ready();
-                    Read(capture, stop, available, samples, audio);
+                    Read(capture, stop, available, samples, audio, pollGate);
                 }
                 finally
                 {
@@ -95,7 +97,7 @@ namespace JohnBeClippin
         }
 
         static unsafe void Read(ICapture capture, WaitHandle stop, WaitHandle available,
-            short[] samples, Action<long, short[], int> audio)
+            short[] samples, Action<long, short[], int> audio, Action pollGate)
         {
             // Framework WaitAny allocates temporary arrays on every wake. Keep a
             // fixed pair of handles for the lifetime of this stream instead.
@@ -111,10 +113,12 @@ namespace JohnBeClippin
                 handles[1] = audioHandle.DangerousGetHandle();
                 while (true)
                 {
-                    // A timeout also checks for devices removed while silent.
-                    uint result = WaitForMultipleObjects(2, handles, false, 1000);
+                    // An event normally arrives every 10 ms. Only push-to-talk
+                    // needs to check the key when a driver delays an event.
+                    uint result = WaitForMultipleObjects(2, handles, false, pollGate == null ? 1000 : 10);
                     if (result == 0) return;
                     if (result == 0xffffffff) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (result == 258 && pollGate != null) pollGate(); // WAIT_TIMEOUT
                     while (true)
                     {
                         IntPtr data;

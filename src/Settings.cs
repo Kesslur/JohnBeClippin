@@ -22,7 +22,7 @@ namespace JohnBeClippin
         public bool StartWithWindows = true;
         public bool Paused;
         public string Device;
-        public string SaveSound = "Chime";
+        public string SaveSound = "Prism";
         public string CustomSound;
         public int SoundVolume = 70;
         public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "JohnBeClippin");
@@ -98,6 +98,9 @@ namespace JohnBeClippin
                 if (root["SaveSound"] != null)
                 {
                     string sound = root["SaveSound"].InnerText;
+                    if (sound == "Chime") sound = "Prism";
+                    else if (sound == "Pop") sound = "Arcade";
+                    else if (sound == "Click") sound = "Shutter";
                     if (Array.IndexOf(ClipSound.Names,sound) >= 0 || sound == "Off" ||
                         (sound == "Custom" && s.CustomSound != null)) s.SaveSound = sound;
                 }

@@ -76,7 +76,8 @@ namespace JohnBeClippin
                 if (item is DirectoryInfo && item.Name == "Tracks") continue;
                 string name = Path.GetFileNameWithoutExtension(item.Name);
                 if (!(item is FileInfo) || !item.Name.EndsWith(".mp3",StringComparison.OrdinalIgnoreCase) ||
-                    !(stems.Contains(name) || stems.Contains(Cut.Replace(name,"")))) throw Unexpected();
+                    !(stems.Contains(name) || stems.Contains(Cut.Replace(name,"")) ||
+                      (name.StartsWith("Mix - cut ", StringComparison.Ordinal) && Cut.Replace(name,"") == "Mix"))) throw Unexpected();
                 items.Add(Identity(item,item.Name));
             }
             items.Sort(StringComparer.Ordinal);

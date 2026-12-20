@@ -14,6 +14,7 @@ namespace JohnBeClippin
         public string[] Tracks;
         public string Warning;
         public bool Imported;
+        public string Requested;
         public string Title { get { return Path.GetFileName(Folder); } }
         public string MainMp3 { get { return Path.Combine(Folder, FileName(Tracks[0]) + ".mp3"); } }
         public static string FileName(string wave) { return Path.GetFileNameWithoutExtension(wave); }
@@ -117,6 +118,8 @@ namespace JohnBeClippin
             foreach (var pair in tracks)
                 WriteWave(Path.Combine(folder, pair.Key + ".wav"), pair.Value);
             var clip = Clip.Load(pending);
+            if (take.MicHeld && mic == null)
+                clip.Warning = "Clip saved. Push to talk was held but the mic was silent. Check the input and mute switch.";
             foreach (string file in clip.Tracks)
             {
                 string name = Clip.FileName(file);

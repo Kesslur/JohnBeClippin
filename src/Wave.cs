@@ -24,8 +24,6 @@ namespace JohnBeClippin
         readonly int[] read = new int[1];
         double fill, level;
         int frames, anchor, originStart, originEnd, drag;
-        double downX;
-        bool chooseOnly;
         public int Start, End;
         public bool IsSelected;
         public bool HasPeaks { get { return frames > 0; } }
@@ -56,12 +54,13 @@ namespace JohnBeClippin
             if (level != next) { level = next; InvalidateVisual(); }
         }
 
-        public void Load(TrackOverview track)
+        public void Load(TrackOverview track, int timeline = 0)
         {
-            Array.Copy(track.Peaks, peaks, peaks.Length);
-            frames = track.Frames;
+            frames = Math.Max(timeline,track.Frames);
+            if (frames > track.Frames) track.DetailPeaks(0,frames,peaks);
+            else Array.Copy(track.Peaks, peaks, peaks.Length);
             Start = track.SuggestedStart;
-            End = Math.Min(track.Frames, Start + Clips.Limit);
+            End = Math.Min(frames, Start + Clips.Limit);
             Cursor = Cursors.Hand;
             InvalidateVisual();
         }
@@ -196,10 +195,8 @@ namespace JohnBeClippin
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             if (frames <= 0) return;
-            chooseOnly = !IsSelected;
             if (Chosen != null) Chosen();
             CaptureMouse();
-            downX = e.GetPosition(this).X;
             anchor = Position(e);
             originStart = Start;
             originEnd = End;
@@ -211,7 +208,7 @@ namespace JohnBeClippin
                 if (anchor < Start || anchor > End)
                     anchor = (Start + End) / 2;
             }
-            if (!chooseOnly && drag == 3) Move(Position(e));
+            if (drag == 3) Move(Position(e));
             e.Handled = true;
         }
 
@@ -244,8 +241,6 @@ namespace JohnBeClippin
             int pos = Position(e);
             if (IsMouseCaptured)
             {
-                if (chooseOnly && Math.Abs(e.GetPosition(this).X-downX) < SystemParameters.MinimumHorizontalDragDistance) return;
-                chooseOnly = false;
                 Move(pos);
             }
             else Cursor = NearHandle(pos) ? Cursors.SizeWE : Cursors.Hand;

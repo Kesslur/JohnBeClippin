@@ -147,7 +147,7 @@ namespace JohnBeClippin
                         try { samples = cached ?? (cached = ReadSound(file)); }
                         catch (Exception)
                         {
-                            problem = "Custom file unavailable. Using Chime until you choose another file.";
+                            problem = "Custom file unavailable. Using Prism until you choose another file.";
                             samples = ClipSound.Make(0);
                         }
                     }

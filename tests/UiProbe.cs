@@ -122,9 +122,9 @@ internal static class UiProbe
             short[] heard = null;
             shell.SoundOutput = (samples, token) => { heard = samples; System.Threading.Interlocked.Increment(ref sounds); };
             var tonePreview = (Button)window.FindName("TonePreview");
-            Check(config.SaveSound == "Chime" && config.SoundVolume == 70,"Default saved sound and volume");
+            Check(config.SaveSound == "Prism" && config.SoundVolume == 70,"Default saved sound and volume");
             ((Slider)window.FindName("ToneVolume")).Value = 40;
-            shell.SetTone("Pop");
+            shell.SetTone("Arcade");
             Click(window,"TonePreview");
             Until(() => tonePreview.IsEnabled && sounds == 1,"Preview selected sound");
             Check(ClipSound.Make(1).Select(v => (short)(v * 40 / 100)).SequenceEqual(heard), "Apply volume without changing Windows volume");
@@ -141,7 +141,7 @@ internal static class UiProbe
             Until(() => interrupted == 2, "Mute immediately stops an active cue");
             shell.SoundOutput = realSink;
             Check(!tonePreview.IsEnabled && Settings.Load(folder,folder).SaveSound == "Off", "Mute persists");
-            shell.SetTone("Chime");
+            shell.SetTone("Prism");
             Check(Settings.Load(folder,folder).SoundVolume == 40, "Sound level persists");
             Click(window,"Startup");
             Check(!Settings.Load(folder,folder).StartWithWindows,"Remember startup disabled");
@@ -231,7 +231,21 @@ internal static class UiProbe
             sources[1] = Source("Discord",1,start,speech);
             sources[2] = Source("Game",2,start,game);
             shell.Audio.Pc = Source("PC audio",-2,start,data);
-            shell.Audio.Mic = Source("Microphone",-1,start,voice);
+            // Discord's Phoenix mouse3 is Windows Mouse 4. Deliver synthetic
+            // audio after release, with unwanted signal on both sides of the hold.
+            var microphone = shell.Audio.Mic = new Channel(-1,"Microphone",null,15,
+                () => shell.TalkHeld(k => false),new History(15,start)) { Ready=true };
+            int side = DiscordShortcut.Parse(new[] { "mouse3" });
+            shell.SetDetectedDiscord(side);
+            microphone.ObserveGate(shell.TalkHeld(k => k == 5),start + 441);
+            microphone.ObserveGate(shell.TalkHeld(k => false),start + voice.Length/2 - 441);
+            var noisy = (short[])voice.Clone();
+            for (int i=0; i<882; ++i)
+            {
+                voice[i] = voice[voice.Length-1-i] = 0;
+                noisy[i] = noisy[noisy.Length-1-i] = 27000;
+            }
+            microphone.Accept((long)Math.Round(start * 10000000.0 / History.Rate),noisy,noisy.Length/2);
             shell.Audio.Since = start;
             shell.Audio.Paused = false;
             Click(window,"Plus");
@@ -250,6 +264,10 @@ internal static class UiProbe
             tick.Stop();
             var clip = Clip.Recent(folder).Single();
             Check(clip.Tracks.Length == 5 && File.Exists(clip.MainMp3),"Save and list a complete clip");
+            var savedMic = Clips.ReadWave(Path.Combine(clip.Folder,"Tracks","Microphone.wav"));
+            Check(savedMic.Take(voice.Length).SequenceEqual(voice) && savedMic.Skip(voice.Length).All(x => x == 0),
+                "Discord Mouse 4 preserves held voice samples in an independent WAV and excludes unheld noise");
+            Check(((TextBlock)window.FindName("MicStatus")).Text == "Mic in replay","Confirm voice remains in the buffer");
             Until(() => sounds == 2 && tonePreview.IsEnabled,"Notify after a successful save");
             Check(heard.Length == ClipSound.Make(0).Length,"Preview and save use the correct sound");
             ((Border)window.FindName("Notice")).Visibility = Visibility.Collapsed;
@@ -279,7 +297,7 @@ internal static class UiProbe
             shell.Edit(clip);
             Check(((StackPanel)window.FindName("Home")).Visibility == Visibility.Collapsed,"Switch to editor");
             var editor = (StackPanel)window.FindName("Editor");
-            var lanes = Enumerable.Range(0,5).Select(i => (Wave)editor.FindName("Wave"+i)).ToArray();
+            var lanes = Enumerable.Range(0,4).Select(i => (Wave)editor.FindName("Wave"+i)).ToArray();
             ticks = 0;
             var loaded = new DispatcherFrame();
             var loading = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
@@ -289,12 +307,42 @@ internal static class UiProbe
             loading.Stop();
             Check(lanes.All(l=>l.HasPeaks),"All tracks loaded");
             int begin = lanes[0].Start;
-            ((Button)editor.FindName("Track2")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var switches = Enumerable.Range(0,4).Select(i => (Button)editor.FindName("Track"+i)).ToArray();
+            Action<int> toggle = i => switches[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(lanes[0].IsSelected && lanes[1].IsSelected && !lanes[2].IsSelected && !lanes[3].IsSelected,
+                "Select PC and You by default without doubling applications");
+            toggle(2);
+            Check(!lanes[0].IsSelected && lanes[1].IsSelected && lanes[2].IsSelected,
+                "Selecting Discord keeps the microphone and replaces PC");
+            toggle(3);
+            Check(lanes.Skip(1).All(l => l.IsSelected),"Include both applications plus voice");
+            toggle(0);
+            Check(lanes[0].IsSelected && lanes[1].IsSelected && !lanes[2].IsSelected && !lanes[3].IsSelected,
+                "Selecting PC removes its constituent applications");
+            toggle(0);
+            toggle(1);
+            Check(!((Button)editor.FindName("Export")).IsEnabled && !((Button)editor.FindName("Preview")).IsEnabled &&
+                !((Button)editor.FindName("Play")).IsEnabled,"Empty selection blocks playback and export");
+            toggle(2);
+            toggle(1);
+            Snap(window,"editor-idle");
+            var pair = new[] { clip.Tracks[2],clip.Tracks[4] }
+                .Select(f => new TrackOverview(f,System.Threading.CancellationToken.None)).ToArray();
+            var mixed = Start(shell,(Button)editor.FindName("Preview"),
+                Clips.Selection(TrackMix.Cut(pair,begin,Clips.Limit),0,Clips.Limit));
+            mixed.Advance(History.Rate);
+            Until(() => lanes.All(l => l.Playhead == begin+History.Rate),"Mixed preview cursor");
+            Snap(window,"editor");
+            var mixExport = (Button)editor.FindName("Export");
+            mixExport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => mixExport.IsEnabled && mixed.Stopped,"Export a two-track mix");
+            Check(Directory.GetFiles(clip.Folder,"Mix - cut *.mp3").Length == 1 &&
+                new ClipRemoval(clip,folder).Mp3s == 6,"Allow removing a clip with a mix, preserving deletion guards");
+            ((Button)editor.FindName("Solo2")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(lanes[2].IsSelected && !lanes[0].IsSelected && lanes[2].Start == begin,"Select app without losing range");
             var fullButton = (Button)editor.FindName("Play");
             var previewButton = (Button)editor.FindName("Preview");
             var chosenPcm = Clips.ReadWave(clip.Tracks[2]);
-            Snap(window,"editor-idle");
             var all = Start(shell,fullButton,chosenPcm);
             Check(chosenPcm.Length > 2*Clips.Limit,"Test full playback beyond the preview duration");
             all.Advance(History.Rate);
@@ -306,7 +354,6 @@ internal static class UiProbe
             all.Advance(0);
             part.Advance(2*History.Rate);
             Until(() => lanes.All(l => l.Playhead == begin + 2*History.Rate), "Offset playback from the trim start");
-            Snap(window,"editor");
             var duration = (Slider)editor.FindName("Duration");
             duration.Value = 1.75;
             Check(lanes.All(w => w.Start == begin && w.End - w.Start == 77175),"Shared fine-grained trim");
@@ -377,6 +424,21 @@ internal static class UiProbe
             var three = new short[speech.Length * 3];
             for (int j = 0; j < 3; j++) speech.CopyTo(three,speech.Length*j);
             Clips.WriteWave(longer,three);
+            shell.OpenFiles(new[] { other, longer });
+            var second = (Wave)editor.FindName("Wave1");
+            wave = (Wave)editor.FindName("Wave0");
+            Until(() => second.HasPeaks && wave.HasPeaks,"Import multiple participant files");
+            Check(wave.IsSelected && second.IsSelected && wave.Start == second.Start,"Aligned speaker selection");
+            ((Button)editor.FindName("Solo0")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var padded = new short[three.Length];
+            speech.CopyTo(padded,0);
+            var paddedPlayback = Start(shell,(Button)editor.FindName("Play"),padded);
+            second.Chosen();
+            Check(wave.IsSelected && !second.IsSelected,"Focusing a waveform leaves mix intact");
+            ((Button)editor.FindName("Track1")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => paddedPlayback.Stopped,"Changing included lanes stops playback");
+            ((Button)editor.FindName("Track0")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(second.IsSelected && !wave.IsSelected,"Remove a single speaker");
             shell.OpenClip(longer);
             var detail = (Wave)editor.FindName("Detail");
             wave = (Wave)editor.FindName("Wave0");
@@ -397,9 +459,9 @@ internal static class UiProbe
             for (int j = 0; j < 15; j++) shell.OpenClip(j%2 == 0 ? other : output);
             shell.OpenClip(clip.Folder);
             Until(() => detailed.Stopped,"Opening another clip cancels playback");
-            Until(() => ((Wave)editor.FindName("Wave4")).HasPeaks, "Folder drop restores all tracks after rapid imports");
+            Until(() => ((Wave)editor.FindName("Wave3")).HasPeaks, "Folder drop restores all tracks after rapid imports");
             shell.OpenClip(clip.Tracks[3]);
-            Until(() => ((Wave)editor.FindName("Wave4")).HasPeaks, "Opening an original restores sibling tracks");
+            Until(() => ((Wave)editor.FindName("Wave3")).HasPeaks, "Opening an original restores sibling tracks");
             Check(((Button)editor.FindName("Track0")).ToolTip.ToString().Contains(Clip.FileName(clip.Tracks[3])),
                 "Requested original is selected first");
             shell.OpenClip(corrupt);
@@ -410,7 +472,13 @@ internal static class UiProbe
             shell.Save();
             Until(() => Clip.Recent(folder).Length == 2, "Muted clip saved successfully");
             Check(sounds == 3, "Muted saves stay silent");
-            shell.SetTone("Chime");
+            var silent = shell.Audio.Mic = new Channel(-1,"Microphone",null,15,() => false);
+            silent.ObserveGate(true,History.Now-441);
+            silent.ObserveGate(false,History.Now);
+            shell.Save();
+            Until(() => Clip.Recent(folder).Length == 3 &&
+                ((TextBlock)window.FindName("Message")).Text.Contains("mic was silent"),"Warn if the key was held with no signal");
+            shell.SetTone("Prism");
             sources.Clear();
             shell.Audio.Mic = null;
             shell.Audio.Pc = Source("PC audio",-2,start,new short[88200]);
