@@ -15,12 +15,17 @@ namespace JohnBeClippin
 
         void AskDelete(Clip clip)
         {
-            if (deleteRequest != null || closing || quitAfterWrite) return;
+            if (deleteRequest != null || closing || quitAfterWrite || (editing != null && editing != clip)) return;
+            if (editing == clip && (pendingRead != null || analyzing))
+            {
+                Toast("Wait for the clip to finish loading or analyzing before deleting it.");
+                return;
+            }
             if (work != 0) { Toast("Wait for the current export to finish before deleting a clip."); return; }
             try { deleteRequest = new ClipRemoval(clip,settings.Folder); }
             catch (Exception e) { Reload(); Toast(e.Message); return; }
-            if (currentPreview == clip.Folder) StopPreview();
-            string name = clip.Title.Substring(5);
+            if (editing == clip || currentPreview == clip.Folder) StopPreview();
+            string name = deleteRequest.Name;
             DateTime time;
             if (DateTime.TryParseExact(name,"yyyy-MM-dd  HH-mm-ss.fff",CultureInfo.InvariantCulture,DateTimeStyles.None,out time))
                 name = time.ToString("MMM d, yyyy  ·  h:mm:ss.fff tt",CultureInfo.CurrentCulture);
@@ -62,8 +67,17 @@ namespace JohnBeClippin
             Btn("CancelDelete").IsEnabled = Btn("ConfirmDelete").IsEnabled = false;
             try
             {
+                var editor = editing;
                 string root = settings.Folder;
                 var recycle = Recycle;
+                // StopPreview signals cancellation. The playback worker closes
+                // the WAV handles before releasing its slot on the UI thread.
+                if (playback == null)
+                {
+                    if (!await playbackSlot.WaitAsync(3000))
+                        throw new System.IO.IOException("Playback is still stopping. Try deleting the clip again.");
+                    playbackSlot.Release();
+                }
                 // Shell file operations require an STA. Don't block the audio UI
                 // or the global hotkey if the drive takes time to respond.
                 var done = new TaskCompletionSource<bool>();
@@ -75,6 +89,7 @@ namespace JohnBeClippin
                 worker.SetApartmentState(ApartmentState.STA);
                 worker.Start();
                 await done.Task;
+                if (editor != null && editor == editing) Home();
                 Toast("Clip moved to the Recycle Bin.");
             }
             catch (Exception e) { Toast(e.Message); }

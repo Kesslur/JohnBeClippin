@@ -102,14 +102,32 @@ namespace JohnBeClippin
             Box("Notice").Visibility = Visibility.Collapsed;
             var root = Panel("Editor");
             root.Visibility = Visibility.Visible;
-            var header = new DockPanel { Margin = new Thickness(0,2,0,14) };
+            var header = new Grid { Margin = new Thickness(0,2,0,14) };
             var back = Button("‹   All clips",Home,"Quiet");
-            DockPanel.SetDock(back,Dock.Left);
+            root.RegisterName("EditorBack",back);
+            back.HorizontalAlignment = HorizontalAlignment.Left;
             header.Children.Add(back);
             var folder = Button(clip.Imported && files.Length == 1 ? "Show file" : "Show files",
                 () => Browse(clip.Imported && files.Length == 1 ? files[0] : clip.Folder),"Quiet");
-            DockPanel.SetDock(folder,Dock.Right);
-            header.Children.Add(folder);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right };
+            actions.Children.Add(folder);
+            if (ClipRemoval.CanOffer(clip,settings.Folder))
+            {
+                var remove = Button("Delete", () => AskDelete(clip),"Quiet");
+                root.RegisterName("EditorDelete",remove);
+                remove.ToolTip = "Move this recording and its exports to the Recycle Bin";
+                AutomationProperties.SetName(remove,"Delete clip");
+                AutomationProperties.SetAutomationId(remove,"EditorDelete");
+                var caption = new StackPanel { Orientation = Orientation.Horizontal };
+                caption.Children.Add(new System.Windows.Shapes.Path { Style = Style("TrashMark"),
+                    Margin = new Thickness(0,0,7,0) });
+                caption.Children.Add(new TextBlock { Text = "Delete", Foreground = Brushes.LightPink,
+                    VerticalAlignment = VerticalAlignment.Center });
+                remove.Content = caption;
+                actions.Children.Add(remove);
+            }
+            header.Children.Add(actions);
             var title = Text("Soundboard editor");
             title.Style = Style("Heading");
             title.HorizontalAlignment = HorizontalAlignment.Center;

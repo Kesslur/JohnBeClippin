@@ -80,9 +80,11 @@ The confirmation plays after a recording is saved, including when you use the ho
 
 ## Delete a clip
 
-Click the red trash can beside **Trim & export**. Check the timestamp and the numbers of WAV and MP3 files, then select **Delete clip**. **Cancel** or **Esc** leaves the clip untouched.
+In the editor, click **Delete** beside **Show files**. From Recent clips, use the red trash can beside **Trim & export**. Check the timestamp and file counts, then select **Delete clip** to move the entire recording to the Recycle Bin and return to the clip list.
 
-![A clip deletion confirmation showing five WAV tracks and five MP3s](docs/delete.png)
+Opening the confirmation stops playback. **Cancel** or **Esc** keeps your selection, track choices and volume levels. The editor offers deletion only for recordings in the active clips folder. Standalone imports and recordings opened from other folders stay protected.
+
+![Delete confirmation in the editor showing five WAV tracks and five MP3s](docs/editor-delete.png)
 
 The entire clip folder goes to the Windows Recycle Bin, including any trimmed exports stored there. Copies elsewhere are unaffected. To recover a clip, restore its folder from the Recycle Bin, then minimize and reopen JohnBeClippin from the tray. If the folder contains unexpected files, changes during confirmation, or cannot be recycled, the app stops the operation.
 

@@ -76,7 +76,7 @@ internal static class EditorStress
         for (int i=0; i<60; ++i)
         {
             shell.Edit((i%2)==0 ? longClip : shortClip);
-            if (i%3==0) Click((Button)((DockPanel)editor.Children[0]).Children[0]);
+            if (i%3==0) Click(Named<Button>("EditorBack"));
         }
 
         var many = Fixture(folder,Enumerable.Range(0,12)

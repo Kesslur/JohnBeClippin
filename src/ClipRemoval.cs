@@ -16,10 +16,21 @@ namespace JohnBeClippin
         readonly string[] contents;
         internal readonly int Tracks;
         internal readonly int Mp3s;
+        internal string Name { get { return Path.GetFileName(folder).Substring(5); } }
+
+        // The editor also opens standalone imports and archived recordings.
+        // Only offer to recycle a native clip directly in the active library.
+        internal static bool CanOffer(Clip clip, string root)
+        {
+            if (clip.Imported || String.IsNullOrEmpty(clip.Folder) || String.IsNullOrEmpty(root)) return false;
+            var path = Path.GetFullPath(clip.Folder).TrimEnd('\\');
+            return Label.IsMatch(Path.GetFileName(path)) && IsChild(path,root);
+        }
 
         internal ClipRemoval(Clip clip, string root)
         {
-            folder = Path.GetFullPath(clip.Folder);
+            if (clip.Imported) throw Unexpected();
+            folder = Path.GetFullPath(clip.Folder).TrimEnd('\\');
             RequireChild(root);
             if (!Label.IsMatch(Path.GetFileName(folder))) throw Unexpected();
             int mp3s;
@@ -30,11 +41,16 @@ namespace JohnBeClippin
                 clip.Tracks.Any(p => !File.Exists(p))) throw Changed();
         }
 
+        static bool IsChild(string path, string root)
+        {
+            var parent = Directory.GetParent(path);
+            return parent != null && String.Equals(parent.FullName.TrimEnd('\\'),
+                Path.GetFullPath(root).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);
+        }
+
         void RequireChild(string root)
         {
-            var parent = Directory.GetParent(folder);
-            if (parent == null || !String.Equals(parent.FullName.TrimEnd('\\'),
-                Path.GetFullPath(root).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
+            if (!IsChild(folder,root))
                 throw new IOException("The clips folder changed. Select the clip again.");
         }
 

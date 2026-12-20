@@ -20,13 +20,17 @@ internal static class LibraryStress
         ++checks;
     }
 
-    static string Make(string root,int number)
+    static string Make(string root,int number,int frames = 2)
     {
         string folder = Path.Combine(root,"Clip 2000-01-01  00-00-00." + number.ToString("000"));
         string tracks = Directory.CreateDirectory(Path.Combine(folder,"Tracks")).FullName;
         foreach (var name in new[] { "PC audio", "App - Voice" })
         {
-            Clips.WriteWave(Path.Combine(tracks,name+".wav"),new short[] { (short)(1000+number),0,1,2 });
+            var pcm = new short[2*frames];
+            pcm[0] = (short)(1000+number);
+            pcm[2] = 1;
+            pcm[3] = 2;
+            Clips.WriteWave(Path.Combine(tracks,name+".wav"),pcm);
             File.WriteAllBytes(Path.Combine(folder,name+".mp3"),new byte[] { (byte)number });
         }
         File.WriteAllBytes(Path.Combine(folder,"App - Voice - cut 12-34-56-000.mp3"), new byte[] { (byte)number });
@@ -48,17 +52,19 @@ internal static class LibraryStress
     }
 
     static bool Open { get { return ((Grid)window.FindName("DeletePanel")).Visibility == Visibility.Visible; } }
-    static void Wait()
+    static void Wait() { Until(() => !Open,"Delete UI timed out"); }
+
+    static void Until(Func<bool> ready,string message)
     {
-        if (!Open) return;
+        if (ready()) return;
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5) };
         int ticks = 0;
-        timer.Tick += delegate { if (++ticks > 300 || !Open) frame.Continue = false; };
+        timer.Tick += delegate { if (++ticks > 600 || ready()) frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);
         timer.Stop();
-        Check(!Open,"Delete UI timed out");
+        Check(ready(),message);
     }
 
     static void Reject(Action run)
@@ -66,6 +72,69 @@ internal static class LibraryStress
         try { run(); }
         catch (IOException) { checks++; return; }
         throw new Exception("Expected safe refusal");
+    }
+
+    static void EditorDelete(Shell shell,string root,string neighbor,string bin)
+    {
+        var editor = (StackPanel)window.FindName("Editor");
+        var clip = Make(root,77,History.Rate*2);
+        var track = Path.Combine(clip,"Tracks","PC audio.wav");
+        shell.OpenClip(neighbor);
+        Check(editor.FindName("EditorDelete")==null,"No deletion outside the clips folder");
+        var imported = Path.Combine(root,"Import.wav");
+        File.Copy(track,imported);
+        shell.OpenClip(imported);
+        Check(editor.FindName("EditorDelete")==null,"No deletion for imported audio");
+
+        shell.OpenClip(track);
+        var wave = (Wave)editor.FindName("Wave0");
+        var gain = (Slider)editor.FindName("TrackGain0");
+        var remove = (Button)editor.FindName("EditorDelete");
+        Until(()=>wave.HasPeaks && remove != null && remove.IsEnabled,"Open native clip for deletion");
+        wave.Start = History.Rate/4;
+        wave.End = History.Rate;
+        wave.Edited();
+        gain.Value = 7;
+        Func<bool> unchanged = () => editor.Visibility == Visibility.Visible &&
+            editor.FindName("Wave0") == wave && wave.Start==History.Rate/4 && wave.End==History.Rate &&
+            gain.Value==7 && File.Exists(track);
+        Click(remove);
+        Check(Open && ((TextBlock)window.FindName("DeleteDetails")).Text.Contains("3 MP3s"),
+            "Editor confirms the complete recording and its cuts");
+        Click("CancelDelete");
+        Check(!Open && unchanged(),"Cancel kept trim and track volume");
+
+        shell.Recycle = path => { throw new IOException("Simulated unavailable bin"); };
+        Click(remove); Click("ConfirmDelete"); Wait();
+        Check(unchanged() && remove.IsEnabled,"Failed recycle keeps the current edit");
+
+        // Keep the WAV handle open briefly after cancellation, as a slow driver would.
+        int stage = 0, attempts = 0;
+        shell.PlaybackOutput = (stream,count,report,token) =>
+        {
+            Volatile.Write(ref stage,1);
+            if (!token.WaitHandle.WaitOne(3000)) return;
+            Thread.Sleep(80);
+            Volatile.Write(ref stage,2);
+        };
+        shell.Recycle = path =>
+        {
+            if (path != clip || Interlocked.Increment(ref attempts) != 1 || Volatile.Read(ref stage) != 2)
+                throw new IOException("Premature or incorrect recycle request");
+            using (File.Open(track,FileMode.Open,FileAccess.Read,FileShare.None)) { }
+            Directory.Move(path,Path.Combine(bin,Path.GetFileName(path)));
+        };
+        var preview = (Button)editor.FindName("Preview");
+        Click(preview);
+        Until(()=>Volatile.Read(ref stage)==1,"Preview opened its stream");
+        Click(remove);
+        Until(()=>Open,"Delete during Preview");
+        Check((string)preview.Content=="Preview","Confirmation stops playback");
+        Click("ConfirmDelete"); Click("ConfirmDelete"); Wait();
+        Check(attempts==1 && !Directory.Exists(clip) && Directory.Exists(Path.Combine(bin,Path.GetFileName(clip))),
+            "Double confirmation recycles exactly one clip after playback releases its files");
+        Check(editor.Visibility==Visibility.Collapsed && ((StackPanel)window.FindName("Home")).Visibility==Visibility.Visible &&
+            Trash().Length==0 && Directory.Exists(neighbor) && File.Exists(imported),"Return to the refreshed library");
     }
 
     static void Exercise(string temp)
@@ -141,6 +210,7 @@ internal static class LibraryStress
         }
         Check(Trash().Length == 0 && !Directory.EnumerateDirectories(root).Any(),"Last row clears");
         Check(Directory.Exists(neighbor) && Directory.Exists(Path.Combine(other,"Moved")),"Neighbor folders untouched");
+        EditorDelete(shell,root,neighbor,bin);
         window.Close();
     }
 
@@ -155,7 +225,7 @@ internal static class LibraryStress
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             Exercise(temp);
             app.Shutdown();
-            Console.WriteLine("{0} library checks passed, 150 cancels and 49 double-click deletions using a simulated bin.",checks);
+            Console.WriteLine("{0} library and editor checks passed, including delayed Preview cleanup and simulated recycling.",checks);
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }

@@ -589,6 +589,16 @@ internal static class UiProbe
             toggle(2);
             toggle(1);
             Snap(window,"editor-idle");
+            var removeClip = (Button)editor.FindName("EditorDelete");
+            Check(removeClip != null && removeClip.ActualWidth > 50,"Visible editor Delete button");
+            removeClip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(((Grid)window.FindName("DeletePanel")).Visibility == Visibility.Visible &&
+                (string)((TextBlock)window.FindName("DeleteName")).ToolTip == clip.Folder,
+                "Confirmation targets the edited recording");
+            Snap(window,"editor-delete");
+            Click(window,"CancelDelete");
+            Check(lanes[1].IsSelected && lanes[2].IsSelected && lanes[0].Start == begin,
+                "Cancel preserves the selection and the mix");
             var pair = new[] { clip.Tracks[2],clip.Tracks[4] }
                 .Select(f => new TrackOverview(f,System.Threading.CancellationToken.None)).ToArray();
             var mixed = Start(shell,(Button)editor.FindName("Preview"),

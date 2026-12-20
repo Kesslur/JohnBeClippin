@@ -9,7 +9,7 @@ using System.Windows.Interop;
 [assembly: AssemblyDescription("Audio replay and Discord Soundboard clips")]
 [assembly: AssemblyCompany("Kesslur")]
 [assembly: AssemblyCopyright("Copyright © 2026 Kesslur. Licensed under GPLv3.")]
-[assembly: AssemblyVersion("1.7.6.0")]
+[assembly: AssemblyVersion("1.7.7.0")]
 
 namespace JohnBeClippin
 {
