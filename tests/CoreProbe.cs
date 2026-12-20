@@ -226,6 +226,47 @@ internal static class CoreProbe
         Check(!silence.HasSignal(0),"Ignore PCM dither");
     }
 
+    static void SettingsChecks(string root)
+    {
+        string local = Path.Combine(root,"Local");
+        string music = Path.Combine(root,"Music");
+        string prior = Path.Combine(local,Settings.PreviousName,"Settings.xml");
+        string oldFolder = Path.Combine(music,Settings.PreviousName);
+        Directory.CreateDirectory(Path.GetDirectoryName(prior));
+        Directory.CreateDirectory(oldFolder);
+        const string xml = "<Settings><Seconds>20</Seconds><Hotkey>119</Hotkey><TalkKey>86</TalkKey>" +
+            "<Mode>0</Mode><Separate>true</Separate></Settings>";
+        File.WriteAllText(prior,xml);
+        var s = Settings.Load(local,music);
+        Check(s.Warning == null && File.Exists(s.StoragePath) && s.StoragePath != prior,"Migrate existing preferences");
+        Check(s.Folder == oldFolder && s.Seconds == 20 && s.Hotkey == 119 && s.TalkKey == 86,"Original folder and keys");
+        Check(s.StartWithWindows && !s.Paused && s.Mode == 0 && s.Separate,"Launch defaults for upgrade");
+        s.Seconds = 45;
+        s.Hotkey = 0x79 | 512;
+        s.TalkKey = 6;
+        s.Device = "USB & headset <stereo>";
+        s.Folder = Path.Combine(music,"My & your clips");
+        s.Mode = 2;
+        s.StartWithWindows = s.Separate = false;
+        s.Paused = true;
+        s.Save();
+        var updated = Settings.Load(local,music);
+        Check(updated.Warning == null && updated.Paused && !updated.Separate && !updated.StartWithWindows,"Pause, split, startup retained");
+        Check(updated.Hotkey == s.Hotkey && updated.TalkKey == s.TalkKey && updated.Seconds == 45,"Both bindings retained");
+        Check(updated.Folder == s.Folder && updated.Device == s.Device && updated.Mode == 2,"Custom folder and input retained");
+        Check(File.ReadAllText(prior) == xml,"Original settings untouched");
+        File.WriteAllText(s.StoragePath,File.ReadAllText(s.StoragePath).Replace("<Seconds>45","<Seconds>oops"));
+        var broken = Settings.Load(local,music);
+        Check(broken.Seconds == 15 && !broken.StartWithWindows && broken.Device == s.Device && broken.Paused,
+            "One bad field cannot reset the rest");
+        Check(Settings.Load(Path.Combine(root,"MissingPrefs"),music).Folder == oldFolder,"Previous clips without XML");
+        var clean = Settings.Load(Path.Combine(root,"Fresh"),Path.Combine(root,"New music"));
+        Check(clean.Warning == null && clean.Folder.EndsWith("JohnBeClippin") && clean.Mode == 0 &&
+            clean.StartWithWindows && clean.Seconds == 15 && clean.Separate,"New user preferences");
+        string exe = Path.Combine(root,"folder with spaces","JohnBeClippin.exe");
+        Check(Startup.Command(exe) == "\"" + exe + "\" --background","Startup safely quotes the full path");
+    }
+
     [MTAThread]
     static int Main()
     {
@@ -238,7 +279,8 @@ internal static class CoreProbe
             EditChecks();
             Directory.CreateDirectory(root);
             FileChecks(root);
-            Console.WriteLine("{0} replay, mixing, editing and file checks passed.", checks);
+            SettingsChecks(root);
+            Console.WriteLine("{0} replay, mixing, editing, preference and file checks passed.", checks);
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
