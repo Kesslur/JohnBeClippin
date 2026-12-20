@@ -158,7 +158,9 @@ namespace JohnBeClippin
         {
             string format = timeline.Count < 2 * History.Rate ? "0.000" : "0.##";
             rulerStart.Text = (timeline.First/44100.0).ToString(format) + "s";
+            rulerQuarter.Text = ((timeline.First + timeline.Count*.25)/44100.0).ToString(format) + "s";
             rulerMid.Text = ((timeline.First + timeline.Count*.5)/44100.0).ToString(format) + "s";
+            rulerThreeQuarters.Text = ((timeline.First + timeline.Count*.75)/44100.0).ToString(format) + "s";
             rulerEnd.Text = ((timeline.First + timeline.Count)/44100.0).ToString(format) + "s";
             zoomOut.IsEnabled = timeline.Zoomed;
             zoomIn.IsEnabled = timeline.CanZoom;

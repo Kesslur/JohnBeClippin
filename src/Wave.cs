@@ -34,7 +34,9 @@ namespace JohnBeClippin
         static readonly Brush Dim = ColorOf(87,82,117);
         static readonly Brush Dark = ColorOf(55,58,78);
         static readonly Brush Green = ColorOf(96,223,193);
-        readonly int[] peaks = new int[TrackOverview.Bars];
+        int[] peaks = new int[TrackOverview.Bars];
+        TrackOverview overview;
+        int viewOffset;
         readonly int[] last = new int[TrackOverview.Bars];
         readonly int[] read = new int[1];
         double fill, level;
@@ -97,9 +99,27 @@ namespace JohnBeClippin
         {
             ViewStart = first;
             ViewFrames = count;
-            source.DetailPeaks(offset + first,count,peaks);
+            overview = source;
+            viewOffset = offset;
             PrepareEditor();
             if (Playhead >= 0) ShowPosition(Playhead);
+        }
+
+        // At the original width the overview uses 119 bars. Widening a lane
+        // samples more of the in-memory peak cache without rereading the WAV.
+        void SampleView()
+        {
+            int columns = Math.Max(TrackOverview.Bars,(int)Math.Round(ActualWidth / 3.4));
+            // For deep zoom, never render empty gaps between cached peaks.
+            int count = Math.Min(columns,Math.Max(1,ViewFrames / TrackOverview.PeakFrames));
+            if (peaks.Length != count) peaks = new int[count];
+            overview.DetailPeaks(viewOffset + ViewStart,ViewFrames,peaks);
+        }
+
+        internal void ReleaseTrack()
+        {
+            CancelDrag();
+            overview = null;
         }
 
         double FrameAt(double x) { return ViewStart + x * ViewFrames / ActualWidth; }
@@ -156,7 +176,7 @@ namespace JohnBeClippin
 
         public bool IsMeter;
 
-        // A separate visual moves above the cached waveform. The 119 peak bars
+        // A separate visual moves above the cached waveform. The peak bars
         // and selection do not have to be redrawn on each playback tick.
         DrawingVisual marker;
         double markerHeight;
@@ -236,6 +256,7 @@ namespace JohnBeClippin
             for (int j=1; j<4; j++)
                 dc.DrawRectangle(Dark,null,new Rect(Math.Round(w*j/4),0,1,h));
 
+            if (overview != null) SampleView();
             var bars = new DrawingGroup();
             using (var peaksContext = bars.Open()) DrawBars(peaksContext,w,h,true);
             bars.Freeze();

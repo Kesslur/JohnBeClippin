@@ -21,6 +21,8 @@ namespace JohnBeClippin
         public bool Separate = true;
         public bool StartWithWindows = true;
         public bool Paused;
+        public int WindowWidth, WindowHeight;
+        public bool WindowMaximized;
         public string Device;
         public string SaveSound = "Prism";
         public string CustomSound;
@@ -87,6 +89,9 @@ namespace JohnBeClippin
                 s.Separate = Flag(root,"Separate",true);
                 s.StartWithWindows = Flag(root,"StartWithWindows",true);
                 s.Paused = Flag(root,"Paused",false);
+                s.WindowWidth = Number(root,"WindowWidth",0);
+                s.WindowHeight = Number(root,"WindowHeight",0);
+                s.WindowMaximized = Flag(root,"WindowMaximized",false);
                 int volume = Number(root,"SoundVolume",s.SoundVolume);
                 if (volume >= 0 && volume <= 100) s.SoundVolume = volume;
                 if (root["CustomSound"] != null)

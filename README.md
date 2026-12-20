@@ -31,6 +31,14 @@ Switching clips stops playback and starts a fresh edit. Export any cut you want 
 
 ![Previous and Next beside All clips and the current timestamp beneath the editor title](docs/navigation.png)
 
+## Widen the editor
+
+Drag an edge or corner to resize the window. Double-click the title bar or use the square button beside Minimize to maximize or restore it. JohnBeClippin remembers the size and maximized state when you reopen it.
+
+Wider waveforms reveal more detail and extra time labels. **Fine trim** expands too. Your zoom, selected tracks and cut stay in place, even during playback.
+
+![The wide editor with four aligned waveforms and a shared trim selection](docs/wide.png)
+
 ## Listen to a clip
 
 The play button beside a recent clip plays the full recording and shows progress below its name. Open **Trim & export** to listen to individual tracks.
@@ -156,8 +164,8 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, slider positions and keyboard steps, dropdown selection, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, slider positions and keyboard steps, dropdown selection, waveform detail and playhead alignment across window sizes, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
-**-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
+**-PlaybackTest** checks resizing on all edges and corners, maximize and restore, saved dimensions, tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
 **-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, navigation across 42 clips and automatic selection after deletion, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, independent stereo track balances, 16 boosted tracks at once, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

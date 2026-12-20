@@ -29,6 +29,7 @@ namespace JohnBeClippin
             internal Button Level;
         }
 
+        ScrollViewer trackList;
         TextBlock trackLabel;
         Button playFull;
         Clip editing;
@@ -39,7 +40,7 @@ namespace JohnBeClippin
         Wave detail;
         TextBlock detailTime;
         int detailStart;
-        TextBlock range, duration, rulerStart, rulerMid, rulerEnd, exportName;
+        TextBlock range, duration, rulerStart, rulerQuarter, rulerMid, rulerThreeQuarters, rulerEnd, exportName;
         Button preview, export;
         Slider length;
         int selectionFrames;
@@ -54,14 +55,15 @@ namespace JohnBeClippin
                 foreach (var lane in lanes)
                     if (lane != null)
                     {
-                        if (lane.Wave != null) lane.Wave.CancelDrag();
+                        if (lane.Wave != null) lane.Wave.ReleaseTrack();
                         lane.Source = null;
                     }
-            if (detail != null) detail.CancelDrag();
+            if (detail != null) detail.ReleaseTrack();
             clipGain = null;
             timeline = fineView = null;
             selectionFrames = 0;
             selected = null;
+            trackList = null;
             lanes = null;
             detail = null;
             detailTime = null;
@@ -156,7 +158,7 @@ namespace JohnBeClippin
             lanes = new Lane[files.Length];
             var panel = new StackPanel();
             root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(12,13,12,10), Child = panel });
-            var heading = new DockPanel { Margin = new Thickness(10,0,lanes.Length > 4 ? 22 : 10,10) };
+            var heading = new DockPanel { Margin = new Thickness(9,0,9,10) };
             trackLabel = Text(lanes.Length == 1 ? "1 track" : lanes.Length + " tracks");
             root.RegisterName("PlaybackTime",trackLabel);
             trackLabel.Width = 177;
@@ -164,6 +166,17 @@ namespace JohnBeClippin
             trackLabel.FontWeight = FontWeights.SemiBold;
             heading.Children.Add(trackLabel);
             var ruler = new Grid();
+            var quarters = new Grid { Visibility = Visibility.Collapsed };
+            quarters.ColumnDefinitions.Add(new ColumnDefinition());
+            quarters.ColumnDefinitions.Add(new ColumnDefinition());
+            rulerQuarter = Text("",true);
+            rulerThreeQuarters = Text("",true);
+            rulerQuarter.HorizontalAlignment = rulerThreeQuarters.HorizontalAlignment = HorizontalAlignment.Center;
+            Grid.SetColumn(rulerThreeQuarters,1);
+            quarters.Children.Add(rulerQuarter);
+            quarters.Children.Add(rulerThreeQuarters);
+            ruler.Children.Add(quarters);
+            ruler.SizeChanged += delegate { quarters.Visibility = Show(ruler.ActualWidth >= 640); };
             rulerStart = Text("0s",true);
             ruler.Children.Add(rulerStart);
             rulerMid = Text("",true);
@@ -176,8 +189,15 @@ namespace JohnBeClippin
             panel.Children.Add(heading);
 
             var rows = new StackPanel();
-            panel.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 275, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
+            trackList = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            trackList.ScrollChanged += delegate(object sender, ScrollChangedEventArgs e)
+            {
+                var list = (ScrollViewer)sender;
+                double scrollbar = Math.Max(0,list.ActualWidth-list.ViewportWidth);
+                heading.Margin = new Thickness(9,0,9+scrollbar,10);
+            };
+            panel.Children.Add(trackList);
             int apps = 0;
             for (int i = 0; i < lanes.Length; i++)
             {
@@ -242,7 +262,6 @@ namespace JohnBeClippin
                 else line.Children.Add(TrackControls(root,lane,i));
                 line.Children.Add(wave);
                 var row = lane.Row = new Border {
-                    Height = clip.Imported && lanes.Length == 1 ? 148 : lanes.Length < 3 ? 87 : 63,
                     Margin = new Thickness(0,2,0,2), Padding = new Thickness(8,1,8,1),
                     CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
                     Child = line
@@ -252,6 +271,7 @@ namespace JohnBeClippin
                 btn.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { TrackKey(lane,e); };
             }
             detailStart = -1;
+            SizeTracks();
             detailTime = Text("",true);
             detailTime.Visibility = Visibility.Collapsed;
             detailTime.Margin = new Thickness(9,11,0,2);
@@ -269,6 +289,21 @@ namespace JohnBeClippin
             LoadTracks();
         }
 
+        // Use extra height for larger waveforms or to show more than four
+        // tracks at once. Keep the existing compact sizes on short windows.
+        void SizeTracks()
+        {
+            if (trackList == null) return;
+            var area = Find<ScrollViewer>("Scroll");
+            double extra = Math.Max(0, area.ActualHeight - (area.ActualWidth >= 1040 ? 664 : 754));
+            trackList.MaxHeight = 275 + extra;
+            if (lanes.Length > 4) return;
+            double height = lanes.Length == 1 && detailStart >= 0 ? 90 :
+                lanes.Length == 1 && editing.Imported ? 148 : lanes.Length < 3 ? 87 : 63;
+            double bonus = Math.Min(lanes.Length < 3 ? 60 : 36, Math.Floor(extra/lanes.Length));
+            foreach (var lane in lanes) lane.Row.Height = height + bonus;
+        }
+
         Brush AppColor(int index)
         {
             switch (index % 5)
@@ -281,11 +316,48 @@ namespace JohnBeClippin
             }
         }
 
+        // At wider sizes keep the action buttons together alongside the
+        // sliders. Reuse the same controls so focus and playback survive a resize.
+        static Grid EditorTools(StackPanel settings, Button play, Button listen, Button save)
+        {
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition());
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.Children.Add(settings);
+            var pair = new StackPanel { Orientation = Orientation.Horizontal };
+            pair.Children.Add(play);
+            pair.Children.Add(listen);
+            var actions = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+            actions.Children.Add(pair);
+            actions.Children.Add(save);
+            layout.Children.Add(actions);
+            Grid.SetRow(actions,1);
+            actions.Margin = new Thickness(0,15,0,0);
+            layout.SizeChanged += delegate
+            {
+                bool wide = layout.ActualWidth >= 940;
+                if (wide == (Grid.GetColumn(actions) == 1)) return;
+                Grid.SetColumn(actions,wide ? 1 : 0);
+                Grid.SetRow(actions,wide ? 0 : 1);
+                actions.Margin = wide ? new Thickness(30,0,0,0) : new Thickness(0,15,0,0);
+                DockPanel.SetDock(pair,wide ? Dock.Top : Dock.Left);
+                play.Width = wide ? 168 : 98;
+                listen.Width = wide ? 168 : 110;
+                listen.Margin = wide ? new Thickness(0) : new Thickness(0,0,12,0);
+                pair.Margin = wide ? new Thickness(0,0,0,10) : new Thickness(0);
+                actions.Width = wide ? 345 : Double.NaN;
+            };
+            return layout;
+        }
+
         void BuildTools(StackPanel root)
         {
             var panel = new StackPanel();
-            root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(18,15,18,16),
-                Margin = new Thickness(0,12,0,0), Child = panel });
+            var tools = new Border { Style = Style("Panel"), Padding = new Thickness(18,15,18,16),
+                Margin = new Thickness(0,12,0,0) };
+            root.Children.Add(tools);
             var top = new Grid();
             range = Text("Reading tracks…");
             range.FontWeight = FontWeights.SemiBold;
@@ -330,7 +402,6 @@ namespace JohnBeClippin
             controls.Children.Add(length);
             panel.Children.Add(controls);
             BuildVolume(root,panel);
-            var actions = new DockPanel();
             playFull = Button("Play", () => PlayEditor(false),"PlaybackButton");
             playFull.Width = 98;
             playFull.Margin = new Thickness(0,0,9,0);
@@ -352,10 +423,7 @@ namespace JohnBeClippin
             exportAction.Children.Add(exportName);
             export.Content = exportAction;
             playFull.IsEnabled = preview.IsEnabled = export.IsEnabled = false;
-            actions.Children.Add(playFull);
-            actions.Children.Add(preview);
-            actions.Children.Add(export);
-            panel.Children.Add(actions);
+            tools.Child = EditorTools(panel,playFull,preview,export);
             bool hasMic = lanes.Any(l => l.Mic || l.Combined);
             if (!editing.Imported && !hasMic && editing.MicNotice != null)
             {
@@ -587,9 +655,9 @@ namespace JohnBeClippin
             {
                 if (detailStart < 0 || start < detailStart || end > detailStart + DetailFrames)
                 {
-                    if (lanes.Length == 1) selected.Row.Height = 90;
                     detail.Tint = selected.Wave.Tint;
                     detailStart = Math.Max(0, Math.Min(frames - DetailFrames, (start + end - DetailFrames) / 2));
+                    if (lanes.Length == 1) SizeTracks();
                     fineView.Reset();
                     DrawFineView();
                     detailTime.Visibility = detail.Visibility = Visibility.Visible;

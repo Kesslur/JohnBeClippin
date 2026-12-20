@@ -15,6 +15,111 @@ internal static class DesktopProbe
 {
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
 
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
+
+    static int Hit(IntPtr handle, FrameworkElement element, double x, double y)
+    {
+        var p = element.PointToScreen(new Point(x,y));
+        int coords = ((int)Math.Round(p.X) & 65535) | ((int)Math.Round(p.Y) << 16);
+        return SendMessage(handle,0x84,IntPtr.Zero,(IntPtr)coords).ToInt32(); // WM_NCHITTEST
+    }
+
+    static void SizeWindow(Shell shell, IntPtr handle)
+    {
+        var w = shell.Window;
+        var max = (Button)w.FindName("Maximize");
+        w.UpdateLayout();
+        var view = (FrameworkElement)w.Content;
+        double right = view.ActualWidth-2, bottom = view.ActualHeight-2;
+        double midX = right/2, midY = bottom/2;
+        int[] hits = {
+            Hit(handle,view,2,2), Hit(handle,view,midX,2), Hit(handle,view,right,2),
+            Hit(handle,view,2,midY), Hit(handle,view,right,midY),
+            Hit(handle,view,2,bottom), Hit(handle,view,midX,bottom), Hit(handle,view,right,bottom)
+        };
+        Check(hits.SequenceEqual(new[] {13,12,14,10,11,16,15,17}),"Native resize hits " + String.Join(",",hits));
+        Check(Hit(handle,view,midX,32)==2,"Draggable native title bar");
+        foreach (string name in new[] {"Folder","Preferences","Minimize","Maximize","Exit"})
+        {
+            var button = (Button)w.FindName(name);
+            Check(Hit(handle,button,button.ActualWidth/2,button.ActualHeight/2)==1,"Clickable " + name);
+        }
+        w.Width = Math.Min(SystemParameters.WorkArea.Width,980);
+        w.Height = Math.Min(SystemParameters.WorkArea.Height,610);
+        w.UpdateLayout();
+        double width = w.ActualWidth, height = w.ActualHeight;
+        max.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(() => w.WindowState == WindowState.Maximized);
+        CheckBounds(w,handle);
+        ((Button)w.FindName("Minimize")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!w.IsVisible,"Minimize from maximized");
+        // WPF requires ShowActivated for Show() while maximized.
+        w.ShowActivated = true;
+        shell.Restore();
+        Pump(() => w.IsVisible && w.WindowState==WindowState.Maximized);
+        max.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(() => w.WindowState==WindowState.Normal);
+        Check(Math.Abs(w.ActualWidth-width)<1 && Math.Abs(w.ActualHeight-height)<1,"Restore previous size after tray round trip");
+        // Exercise the native double-click route on our own hidden title bar.
+        SendMessage(handle,0xA3,(IntPtr)2,IntPtr.Zero);
+        Pump(() => w.WindowState==WindowState.Maximized);
+        CheckBounds(w,handle);
+        SendMessage(handle,0xA3,(IntPtr)2,IntPtr.Zero);
+        Pump(() => w.WindowState==WindowState.Normal);
+        Check(Math.Abs(w.ActualWidth-width)<1,"Double-click to maximize and restore");
+    }
+
+    static void CheckBounds(Window w, IntPtr handle)
+    {
+        var view = (FrameworkElement)w.Content;
+        var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+        var tl = view.PointToScreen(new Point());
+        var br = view.PointToScreen(new Point(view.ActualWidth,view.ActualHeight));
+        Console.WriteLine("Work area {0}, content {1} - {2}",area,tl,br);
+        Check(Math.Abs(tl.X-area.Left) <= 2 && Math.Abs(tl.Y-area.Top) <= 2 &&
+              Math.Abs(br.X-area.Right) <= 2 && Math.Abs(br.Y-area.Bottom) <= 2,
+              "Maximize respects the taskbar and keeps all edges visible");
+    }
+
+    static void RememberSize(string root)
+    {
+        var prefs = Settings.Load(root,root);
+        prefs.Folder = root;
+        var w = new Shell(prefs,true).Window;
+        w.Opacity=0;
+        w.ShowInTaskbar=false;
+        w.ShowActivated=false;
+        w.Show();
+        int width = (int)Math.Min(SystemParameters.WorkArea.Width,987);
+        int height = (int)Math.Min(SystemParameters.WorkArea.Height-10,629);
+        w.Width = width;
+        w.Height = height;
+        Pump(() => Math.Abs(w.ActualWidth-width)<1 && Math.Abs(w.ActualHeight-height)<1);
+        Pump(() => File.Exists(prefs.StoragePath));
+        var saved = Settings.Load(root,root);
+        Check(saved.WindowWidth==width && saved.WindowHeight==height && !saved.WindowMaximized,"Remember resized dimensions");
+        w.WindowState = WindowState.Maximized;
+        Pump(() => w.WindowState==WindowState.Maximized);
+        w.Close();
+        saved = Settings.Load(root,root);
+        Check(saved.WindowWidth==width && saved.WindowHeight==height && saved.WindowMaximized,"Preserve restore size on exit");
+        var shell = new Shell(saved,true);
+        w = shell.Window;
+        w.Opacity=0;
+        w.ShowInTaskbar=false;
+        var handle = new WindowInteropHelper(w).EnsureHandle();
+        Check(!w.IsVisible,"No window at tray startup with a saved maximized state");
+        shell.Restore();
+        Pump(() => w.IsVisible && w.WindowState==WindowState.Maximized);
+        CheckBounds(w,handle);
+        w.WindowState = WindowState.Normal;
+        Pump(() => w.WindowState==WindowState.Normal);
+        Console.WriteLine("Restored {0} x {1}",w.ActualWidth,w.ActualHeight);
+        Check(Math.Abs(w.ActualWidth-width)<1 && Math.Abs(w.ActualHeight-height)<1,"Restore dimensions across restart");
+        w.Close();
+        Check(!Settings.Load(root,root).WindowMaximized,"Persist restore on immediate exit");
+    }
+
     static void Pump(Func<bool> ready)
     {
         var frame = new DispatcherFrame();
@@ -56,6 +161,7 @@ internal static class DesktopProbe
             Check(s.Audio.Pc.Ready && s.Audio.Mic==null,"PC started with mic off");
             s.Restore();
             Check(w.IsVisible,"Open a background instance");
+            SizeWindow(s,handle);
             ((Button)w.FindName("Minimize")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!w.IsVisible && s.Audio.Pc.Ready,"Minimize keeps capturing");
             ((Button)w.FindName("Pause")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -77,6 +183,7 @@ internal static class DesktopProbe
             s.Restore();
             Check(w.IsVisible,"Restore");
             w.Close();
+            RememberSize(folder);
             application.Shutdown();
             return 0;
         }

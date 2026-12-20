@@ -82,6 +82,16 @@ internal static class ZoomProbe
         Until(() => wave.Playhead == at && muted.Playhead == at,"Both tracks report absolute playback time");
         Check(matched,"Zoomed preview must play the exact trimmed samples");
         CheckLine(wave,at);
+        var ui = (FrameworkElement)shell.Window.Content;
+        foreach (int width in new[] { 1420, 676 })
+        {
+            ui.Measure(new Size(width,820));
+            ui.Arrange(new Rect(0,0,width,820));
+            ui.UpdateLayout();
+            Check(wave.Playhead == at && muted.Playhead == at && wave.Start == start && wave.End == start+count,
+                "Resizing must leave Preview playing the same cut");
+            CheckLine(wave,at);
+        }
         muted.Wheel(muted.ActualWidth*.55,120,false);
         Check(wave.Playhead == at && muted.Playhead == at && wave.Start == start && wave.End == start+count,
             "Wheel zoom must leave Preview playing the same cut");

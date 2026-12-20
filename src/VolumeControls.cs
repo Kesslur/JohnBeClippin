@@ -82,7 +82,7 @@ namespace JohnBeClippin
         {
             clipGain = new ClipGain();
             analyzing = false;
-            var controls = new DockPanel { Margin = new Thickness(0,0,0,15) };
+            var controls = new DockPanel();
             var label = Text(lanes.Length > 1 ? "Master" : "Volume",true);
             label.Width = 61;
             controls.Children.Add(label);

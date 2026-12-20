@@ -16,7 +16,7 @@ namespace JohnBeClippin
         readonly short[] importedPcm;
         // A quarter-second view spans about 2 ms per bar. Store peaks at
         // 1 ms resolution, about 0.6 MB per five-minute track including groups.
-        const int PeakFrames = History.Rate / 1000;
+        internal const int PeakFrames = History.Rate / 1000;
         const int GroupSize = 32;
         internal const int FineTrimThreshold = 30 * History.Rate;
         readonly ushort[] detailPeaks, groupPeaks;

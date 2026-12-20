@@ -86,13 +86,13 @@ internal static class UiProbe
         return channel;
     }
 
-    static void Snap(Window window, string file)
+    static void Snap(Window window, string file, int width = 676, int height = 820)
     {
         var ui = (FrameworkElement)window.Content;
-        ui.Measure(new Size(676,820));
-        ui.Arrange(new Rect(0,0,676,820));
+        ui.Measure(new Size(width,height));
+        ui.Arrange(new Rect(0,0,width,height));
         ui.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(676,820,96,96,PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
         bitmap.Render(ui);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -777,6 +777,7 @@ internal static class UiProbe
             var next = (Button)editor.FindName("EditorNext");
             Check((string)stamp.ToolTip == ordered[1].Folder && next.IsEnabled &&
                 ((Button)editor.FindName("EditorPrevious")).IsEnabled,"Both directions on middle recording");
+            Snap(window,"wide",1260,760);
             Snap(window,"navigation");
             Check(next.TranslatePoint(new Point(next.ActualWidth,0),editor).X+10 <
                 ((FrameworkElement)stamp.Parent).TranslatePoint(new Point(0,0),editor).X,"Navigation clears editor title");

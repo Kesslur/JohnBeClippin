@@ -55,7 +55,7 @@ namespace JohnBeClippin
             offline = testMode;
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 Window = (Window)XamlReader.Load(stream);
-            Window.Height = Math.Min(Window.Height, SystemParameters.WorkArea.Height - 10);
+            ConfigureWindow();
             Brand.Apply(Window);
             var icon = Brand.TrayIcon();
             if (!offline) PlaybackOutput = AudioPlayback.Run;
@@ -87,7 +87,6 @@ namespace JohnBeClippin
             Window.PreviewKeyDown += KeyPressed;
             Window.PreviewKeyUp += KeyReleased;
             Window.PreviewMouseDown += MousePressed;
-            Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) Hide(); };
             Window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
             {
                 CommitLength();
@@ -111,10 +110,6 @@ namespace JohnBeClippin
                 Audio.Dispose();
                 if (monitor != null) monitor.Dispose();
                 icon.Dispose();
-            };
-            Find<Grid>("Header").MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
-            {
-                if (e.ButtonState == MouseButtonState.Pressed) Window.DragMove();
             };
             On("Exit", Window.Close);
             On("CancelDelete", DismissDelete);
@@ -201,7 +196,8 @@ namespace JohnBeClippin
         {
             if (closing) return;
             if (!Window.IsVisible) Reload();
-            Window.WindowState = WindowState.Normal;
+            if (Window.WindowState == WindowState.Minimized)
+                Window.WindowState = settings.WindowMaximized ? WindowState.Maximized : WindowState.Normal;
             Window.Show();
             Window.Activate();
             Sync();
@@ -334,7 +330,7 @@ namespace JohnBeClippin
         {
             return new ContextMenu { Style = Style("Picker"), PlacementTarget = target,
                 Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-                MinWidth = Math.Max(190,target.ActualWidth), MaxHeight = 360, MaxWidth = 560 };
+                MinWidth = Math.Min(560,Math.Max(190,target.ActualWidth)), MaxHeight = 360, MaxWidth = 560 };
         }
 
         void SelectDevice()
