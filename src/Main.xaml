@@ -1,0 +1,218 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="JohnClipper"
+        Width="676" Height="756" WindowStartupLocation="CenterScreen" WindowStyle="None"
+        ResizeMode="CanMinimize" Background="#121317" Foreground="#F5F5F9"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Muted" Color="#A5A6B5"/>
+    <SolidColorBrush x:Key="Ink" Color="#F5F5F9"/>
+    <SolidColorBrush x:Key="Accent" Color="#BAA6FF"/>
+    <SolidColorBrush x:Key="Mint" Color="#6ADDB7"/>
+    <SolidColorBrush x:Key="Rule" Color="#303139"/>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="Background" Value="#2B2C35"/>
+      <Setter Property="BorderBrush" Value="#3B3C47"/>
+      <Setter Property="Padding" Value="13,7"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <Grid>
+                <Border x:Name="glow" CornerRadius="7" Background="#FFFFFF" Opacity="0"/>
+                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                  VerticalAlignment="Center" Margin="{TemplateBinding Padding}" RecognizesAccessKey="False"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="glow" Property="Opacity" Value=".085"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value=".73"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value=".43"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#EEEEFF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#C0C1CE"/><Setter Property="Padding" Value="10,4"/>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="#B49AFF"/><Setter Property="Foreground" Value="#1D1433"/>
+      <Setter Property="BorderBrush" Value="#C3ACFF"/><Setter Property="FontSize" Value="15"/>
+    </Style>
+    <Style x:Key="Panel" TargetType="Border">
+      <Setter Property="CornerRadius" Value="14"/><Setter Property="Background" Value="#1C1D23"/>
+      <Setter Property="BorderBrush" Value="#303139"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="18,14"/>
+    </Style>
+    <Style x:Key="Small" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style x:Key="Heading" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="Symbol" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="17"/>
+      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,9,0"/>
+    </Style>
+    <Style x:Key="Key" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FontSize" Value="14"/><Setter Property="Height" Value="42"/>
+      <Setter Property="Padding" Value="6,0"/>
+    </Style>
+  </Window.Resources>
+  <Border BorderBrush="#34353C" BorderThickness="1" Background="#121317">
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="68"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Grid x:Name="Header" Background="Transparent" Margin="22,0,10,0">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Width="33" Height="33" CornerRadius="9">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#C9BBFF" Offset="0"/><GradientStop Color="#9570FF" Offset="1"/></LinearGradientBrush>
+            </Border.Background>
+            <Path Stroke="#1C1334" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Data="M6.5 15V18 M11.5 11V22 M16.5 6.5V26.5 M21.5 12V21 M26.5 15V18"/>
+          </Border>
+          <TextBlock Text="JohnClipper" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="11,0,0,1"/>
+        </StackPanel>
+        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="Folder" Style="{StaticResource Quiet}">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Symbol}"/><TextBlock Text="Clips folder"/></StackPanel>
+          </Button>
+          <Button x:Name="Location" Style="{StaticResource Quiet}" FontFamily="Segoe MDL2 Assets" Content="&#xE713;" FontSize="16" ToolTip="Change the clips folder" AutomationProperties.Name="Change clips folder"/>
+          <Border Background="#363740" Width="1" Height="19" Margin="9,0"/>
+          <Button x:Name="Minimize" Style="{StaticResource Quiet}" Width="38" FontSize="12" FontFamily="Segoe MDL2 Assets" Content="&#xE921;" ToolTip="Minimize to tray and keep listening" AutomationProperties.Name="Minimize to tray"/>
+          <Button x:Name="Exit" Style="{StaticResource Quiet}" Width="38" FontSize="12" FontFamily="Segoe MDL2 Assets" Content="&#xE8BB;" ToolTip="Exit JohnClipper" AutomationProperties.Name="Exit"/>
+        </StackPanel>
+      </Grid>
+      <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="22,0,22,20">
+          <StackPanel x:Name="Home">
+            <Border Style="{StaticResource Panel}" BorderBrush="#39364B" Padding="20,14,20,20">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0.1,1">
+                  <GradientStop Color="#252333" Offset="0"/><GradientStop Color="#1C1D24" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+              <StackPanel>
+                <Grid>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="Light" Width="8" Height="8" Fill="{StaticResource Mint}" Margin="1,0,9,0"/>
+                    <TextBlock x:Name="Status" Text="Starting audio" FontWeight="SemiBold" Foreground="{StaticResource Mint}" FontSize="15"/>
+                    <TextBlock x:Name="Time" Style="{StaticResource Small}" Margin="13,2,0,0" FontFamily="Consolas" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <Button x:Name="Pause" HorizontalAlignment="Right" Style="{StaticResource Quiet}" Margin="0,0,-7,0" ToolTip="Stop recording and clear the replay buffer">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock x:Name="PauseIcon" Style="{StaticResource Symbol}" FontSize="13" Text="&#xE769;"/>
+                      <TextBlock x:Name="PauseText" Text="Pause"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Border x:Name="Wave" ClipToBounds="True" Height="82" Margin="0,8,0,0"/>
+                <Grid Margin="0,3,0,16">
+                  <TextBlock x:Name="LeftTime" Style="{StaticResource Small}" FontSize="12"/>
+                  <TextBlock x:Name="CenterTime" Style="{StaticResource Small}" FontSize="12" HorizontalAlignment="Center"/>
+                  <TextBlock Text="Now" Style="{StaticResource Small}" FontSize="12" HorizontalAlignment="Right"/>
+                </Grid>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="142"/><ColumnDefinition Width="18"/><ColumnDefinition Width="154"/><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="Clip length" Style="{StaticResource Small}" Margin="0,0,0,7"/>
+                    <Border Height="42" Background="#292A33" CornerRadius="8" BorderThickness="1" BorderBrush="#3B3C47">
+                      <Grid>
+                        <Button x:Name="Minus" HorizontalAlignment="Left" Style="{StaticResource Quiet}" FontSize="18" Width="36" Content="−" ToolTip="One second shorter"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <TextBox x:Name="Seconds" Text="15" Foreground="White" Background="Transparent" CaretBrush="White" SelectionBrush="#9570FF" BorderThickness="0" MaxLength="3" Padding="0" Width="33" TextAlignment="Center" FontSize="16" FontWeight="SemiBold" ToolTip="Type 1 to 120 seconds" AutomationProperties.Name="Clip length in seconds"/>
+                          <TextBlock Text="s" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="-1,0,6,0"/>
+                        </StackPanel>
+                        <Button x:Name="Plus" HorizontalAlignment="Right" Style="{StaticResource Quiet}" FontSize="18" Width="36" Content="+" ToolTip="One second longer"/>
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Save hotkey" Style="{StaticResource Small}" Margin="0,0,0,7"/>
+                    <Button x:Name="Hotkey" Style="{StaticResource Key}" ToolTip="Click and press a key or combination. Esc cancels." AutomationProperties.Name="Set save hotkey"/>
+                  </StackPanel>
+                  <Button Grid.Column="4" x:Name="Save" Height="44" VerticalAlignment="Bottom" Style="{StaticResource Primary}">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Style="{StaticResource Symbol}" Text="&#xE74E;" FontSize="16"/>
+                      <TextBlock x:Name="SaveText" Text="Save last 15s"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </StackPanel>
+            </Border>
+            <Grid Margin="1,16,0,8">
+              <TextBlock Text="Audio sources" Style="{StaticResource Heading}"/>
+              <Button x:Name="Split" Style="{StaticResource Quiet}" HorizontalAlignment="Right" Margin="0,0,-9,0" ToolTip="Also keep an isolated track for each detected app">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="Split by app" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                  <Border x:Name="Switch" Width="32" Height="18" CornerRadius="10" Background="{StaticResource Accent}">
+                    <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#1C1433" Margin="3" HorizontalAlignment="Right"/>
+                  </Border>
+                </StackPanel>
+              </Button>
+            </Grid>
+            <Border Style="{StaticResource Panel}" Padding="17,10">
+              <StackPanel>
+                <Grid MinHeight="36">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE767;" Style="{StaticResource Symbol}" Foreground="{StaticResource Accent}" Margin="1,0,12,0"/>
+                    <TextBlock Text="PC audio" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="Output" Text="All outputs" Style="{StaticResource Small}" Margin="12,1,0,0"/>
+                  </StackPanel>
+                  <Border x:Name="PcMeter" Width="137" Height="14" HorizontalAlignment="Right"/>
+                </Grid>
+                <ScrollViewer x:Name="AppScroll" VerticalScrollBarVisibility="Auto" MaxHeight="78">
+                  <StackPanel x:Name="AppList" Margin="31,0,0,4"/>
+                </ScrollViewer>
+                <Border Height="1" Background="{StaticResource Rule}" Margin="0,8"/>
+                <Grid MinHeight="43">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE720;" Style="{StaticResource Symbol}" Foreground="{StaticResource Accent}" Margin="1,0,12,0"/>
+                    <TextBlock Text="Microphone" FontWeight="SemiBold"/>
+                    <Border x:Name="MicMeter" Width="75" Height="14" Margin="15,0,0,0"/>
+                  </StackPanel>
+                  <Border Background="#14151B" CornerRadius="9" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="3">
+                    <StackPanel Orientation="Horizontal">
+                      <Button x:Name="Off" Style="{StaticResource Quiet}" Content="Off" Width="57" FontSize="13"/>
+                      <Button x:Name="Open" Style="{StaticResource Quiet}" Content="Open mic" Width="93" FontSize="13"/>
+                      <Button x:Name="Hold" Style="{StaticResource Quiet}" Content="Push to talk" Width="107" FontSize="13"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+                <Grid x:Name="MicOptions" Margin="0,9,0,5" Visibility="Collapsed">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Button x:Name="Device" HorizontalContentAlignment="Stretch" ToolTip="Choose microphone">
+                    <DockPanel><TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/><TextBlock x:Name="Input" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/></DockPanel>
+                  </Button>
+                  <Button x:Name="Talk" Width="170" Grid.Column="1" Margin="10,0,0,0" ToolTip="Click to set the key or mouse button to hold"/>
+                </Grid>
+                <TextBlock x:Name="Issue" Foreground="#FFD198" TextWrapping="Wrap" Margin="0,7" FontSize="13" Visibility="Collapsed"/>
+              </StackPanel>
+            </Border>
+            <Grid Margin="1,18,0,11">
+              <TextBlock Text="Recent clips" Style="{StaticResource Heading}"/>
+              <TextBlock Style="{StaticResource Small}" Text="WAV originals  ·  Soundboard MP3s" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+            <Border Style="{StaticResource Panel}" Padding="0" MinHeight="84">
+              <StackPanel x:Name="Library" VerticalAlignment="Center"/>
+            </Border>
+          </StackPanel>
+          <StackPanel x:Name="Editor" Visibility="Collapsed"/>
+        </Grid>
+      </ScrollViewer>
+      <Border x:Name="Notice" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="598" Margin="10,0,10,18" Background="#373447" BorderBrush="#615B7C" BorderThickness="1" CornerRadius="10" Padding="15,10">
+        <TextBlock x:Name="Message" TextWrapping="Wrap" FontWeight="SemiBold"/>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

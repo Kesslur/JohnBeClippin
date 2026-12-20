@@ -1,0 +1,398 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+namespace JohnClipper
+{
+    internal sealed partial class Shell
+    {
+        public readonly Window Window;
+        readonly Settings settings;
+        internal readonly Recorder Audio;
+        readonly bool offline;
+        readonly Wave live = new Wave(), pc = new Wave { IsMeter = true }, mic = new Wave { IsMeter = true };
+        readonly DispatcherTimer animation = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(125) };
+        readonly DispatcherTimer timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        readonly Dictionary<Channel,Wave> meters = new Dictionary<Channel,Wave>();
+        Discovery monitor;
+        List<AudioDevice> devices = new List<AudioDevice>();
+        string defaultInput, hotkeyError, settingsError;
+        int work;
+        bool closing, quitAfterWrite, bound;
+        volatile int binding, talkKey;
+        IntPtr handle;
+        Forms.NotifyIcon tray;
+        Forms.ToolStripItem trayPause, traySave;
+        const int ActionId = 81;
+
+        T Find<T>(string id) where T : FrameworkElement { return (T)Window.FindName(id); }
+        Button Btn(string id) { return Find<Button>(id); }
+        TextBlock Label(string id) { return Find<TextBlock>(id); }
+        Border Box(string id) { return Find<Border>(id); }
+        StackPanel Panel(string id) { return Find<StackPanel>(id); }
+        Brush Color(string key) { return (Brush)Window.Resources[key]; }
+        Style Style(string key) { return (Style)Window.Resources[key]; }
+        static Visibility Show(bool value) { return value ? Visibility.Visible : Visibility.Collapsed; }
+        void On(string name, Action run) { Btn(name).Click += delegate { run(); }; }
+
+        public Shell(Settings options, bool testMode)
+        {
+            settings = options;
+            offline = testMode;
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
+                Window = (Window)XamlReader.Load(stream);
+            Window.Height = Math.Min(Window.Height, SystemParameters.WorkArea.Height - 10);
+            var icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
+            Window.Icon = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,
+                System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+            talkKey = settings.TalkKey;
+            Audio = new Recorder(settings.Seconds) { Separate = settings.Separate, MicMode = settings.Mode,
+                MicId = settings.Device, IsHeld = () => binding == 0 && Shortcuts.Held(talkKey) };
+            Box("Wave").Child = live;
+            Box("PcMeter").Child = pc;
+            Box("MicMeter").Child = mic;
+            Window.SourceInitialized += delegate
+            {
+                if (offline) return;
+                handle = new WindowInteropHelper(Window).Handle;
+                HwndSource.FromHwnd(handle).AddHook(HandleMessage);
+                Bind(settings.Hotkey);
+                CreateTray(icon);
+                monitor = new Discovery(Window.Dispatcher, Discover);
+                Audio.Resume();
+                monitor.Update(Audio);
+                Sync();
+                animation.Start();
+            };
+            Window.Deactivated += delegate { CancelBinding(); };
+            Window.PreviewKeyDown += KeyPressed;
+            Window.PreviewMouseDown += MousePressed;
+            Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) Hide(); };
+            Window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
+            {
+                if (work > 0)
+                {
+                    quitAfterWrite = true;
+                    e.Cancel = true;
+                    Toast("Finishing the current export before closing.");
+                }
+            };
+            Window.Closed += delegate
+            {
+                closing = true;
+                animation.Stop(); timeout.Stop();
+                if (bound) Shortcuts.UnregisterHotKey(handle, ActionId);
+                if (tray != null) { tray.Visible = false; tray.Dispose(); }
+                StopPreview();
+                Audio.Dispose();
+                if (monitor != null) monitor.Dispose();
+                icon.Dispose();
+            };
+            Find<Grid>("Header").MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            {
+                if (e.ButtonState == MouseButtonState.Pressed) Window.DragMove();
+            };
+            On("Exit", Window.Close);
+            On("Minimize", Hide);
+            On("Pause", Toggle);
+            On("Save", Save);
+            On("Folder", () => Browse(settings.Folder));
+            On("Location", ChooseFolder);
+            On("Hotkey", () => BeginBinding(1));
+            On("Talk", () => BeginBinding(2));
+            On("Device", SelectDevice);
+            On("Off", () => SetMic(0, settings.Device));
+            On("Open", () => SetMic(1, settings.Device));
+            On("Hold", () => SetMic(2, settings.Device));
+            On("Split", delegate
+            {
+                Audio.Separate = settings.Separate = !Audio.Separate;
+                if (!Audio.Separate) Audio.ClearApps();
+                Changed();
+            });
+            On("Minus", () => Length(settings.Seconds - 1));
+            On("Plus", () => Length(settings.Seconds + 1));
+            var field = Find<TextBox>("Seconds");
+            field.GotKeyboardFocus += delegate { field.SelectAll(); };
+            field.LostKeyboardFocus += delegate { CommitLength(); };
+            field.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter) { CommitLength(); Btn("Save").Focus(); e.Handled = true; }
+                if (e.Key == Key.Escape) { field.Text = settings.Seconds.ToString(); Btn("Save").Focus(); e.Handled = true; }
+            };
+            timeout.Tick += delegate { Box("Notice").Visibility = Visibility.Collapsed; timeout.Stop(); };
+            Box("Notice").MouseLeftButtonDown += delegate { Box("Notice").Visibility = Visibility.Collapsed; };
+            animation.Tick += delegate { Render(); };
+            Sync();
+            Reload();
+        }
+
+        void CreateTray(System.Drawing.Icon icon)
+        {
+            var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("Open JohnClipper", null, delegate { Restore(); });
+            traySave = menu.Items.Add("Save clip", null, delegate { Save(); });
+            trayPause = menu.Items.Add("Pause", null, delegate { Toggle(); });
+            menu.Items.Add("Clips folder", null, delegate { Browse(settings.Folder); });
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("Exit", null, delegate { Window.Close(); });
+            tray = new Forms.NotifyIcon { Icon = icon, Text = "JohnClipper", ContextMenuStrip = menu, Visible = true };
+            tray.MouseClick += delegate(object sender, Forms.MouseEventArgs e) { if (e.Button == Forms.MouseButtons.Left) Restore(); };
+            tray.BalloonTipClicked += delegate { Restore(); };
+        }
+
+        void Hide()
+        {
+            if (tray == null) return;
+            animation.Stop();
+            Window.Hide();
+        }
+
+        public void Restore()
+        {
+            if (closing) return;
+            Window.WindowState = WindowState.Normal;
+            Window.Show();
+            Window.Activate();
+            if (!offline) animation.Start();
+            Sync();
+        }
+
+        void Toast(string text)
+        {
+            if (closing) return;
+            if (!Window.IsVisible && tray != null)
+            {
+                tray.ShowBalloonTip(2400, "JohnClipper", text, Forms.ToolTipIcon.Info);
+                return;
+            }
+            Label("Message").Text = text;
+            Box("Notice").Visibility = Visibility.Visible;
+            timeout.Stop();
+            timeout.Start();
+        }
+
+        void Changed()
+        {
+            try { if (!offline) settings.Save(); settingsError = null; }
+            catch (Exception e) { settingsError = "Could not store your settings. " + e.Message; }
+            if (monitor != null) monitor.Update(Audio);
+            Sync();
+        }
+
+        void CommitLength()
+        {
+            int number;
+            if (!Int32.TryParse(Find<TextBox>("Seconds").Text, out number) || number < 1 || number > 120)
+            {
+                Toast("Clip length must be between 1 and 120 seconds.");
+                number = settings.Seconds;
+            }
+            Length(number);
+        }
+
+        void Length(int seconds)
+        {
+            seconds = Math.Max(1, Math.Min(120, seconds));
+            Find<TextBox>("Seconds").Text = seconds.ToString();
+            if (seconds == settings.Seconds) return;
+            Audio.SetDuration(seconds);
+            settings.Seconds = seconds;
+            Changed();
+        }
+
+        void Toggle()
+        {
+            if (Audio.Paused) { if (!offline) Audio.Resume(); }
+            else Audio.Pause();
+            Audio.DiscoveryError = null;
+            if (monitor != null) monitor.Update(Audio);
+            Sync();
+        }
+
+        void SetMic(int mode, string id)
+        {
+            settings.Mode = mode;
+            settings.Device = id;
+            Audio.SetMic(mode, id);
+            Changed();
+        }
+
+        void SelectDevice()
+        {
+            var menu = new ContextMenu { PlacementTarget = Btn("Device"), Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            foreach (var d in new[] { new AudioDevice { Name = "Windows default" } }.Concat(devices))
+            {
+                var item = new MenuItem { Header = d.Name, IsChecked = d.Id == settings.Device };
+                item.Click += delegate { SetMic(settings.Mode, d.Id); };
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        }
+
+        void ChooseFolder()
+        {
+            using (var picker = new Forms.FolderBrowserDialog { Description = "Choose where JohnClipper saves clips", SelectedPath = settings.Folder })
+                if (picker.ShowDialog() == Forms.DialogResult.OK)
+                {
+                    settings.Folder = picker.SelectedPath;
+                    Changed();
+                    Home();
+                    Reload();
+                    Toast("Clips will be saved in " + settings.Folder);
+                }
+        }
+
+        void Browse(string path)
+        {
+            try
+            {
+                if (File.Exists(path)) Process.Start("explorer.exe", "/select,\"" + Path.GetFullPath(path) + "\"");
+                else
+                {
+                    if (path == settings.Folder) Directory.CreateDirectory(path);
+                    if (!Directory.Exists(path)) throw new DirectoryNotFoundException("This clip has moved or been deleted.");
+                    Process.Start("explorer.exe", "\"" + Path.GetFullPath(path) + "\"");
+                }
+            }
+            catch (Exception e) { Toast(e.Message); }
+        }
+
+        void Discover(Discovery.State state)
+        {
+            bool inputChanged = defaultInput != state.Input;
+            defaultInput = state.Input;
+            if (state.Devices != null) devices = state.Devices;
+            bool fallback = Audio.EndpointOnly;
+            Audio.DiscoveryError = state.Error;
+            Audio.Refresh(state.Apps, state.Output, inputChanged);
+            if (!fallback && Audio.EndpointOnly) monitor.Update(Audio);
+            if (Window.IsVisible) Sync();
+        }
+
+        IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wp, IntPtr lp, ref bool handled)
+        {
+            if (message == 0x0312 && wp.ToInt32() == ActionId)
+            {
+                handled = true;
+                if (binding == 0) Save();
+            }
+            return IntPtr.Zero;
+        }
+
+        void Bind(int combo)
+        {
+            if (bound) Shortcuts.UnregisterHotKey(handle, ActionId);
+            bound = !offline && Shortcuts.Register(handle, ActionId, combo);
+            hotkeyError = bound || offline ? null : Shortcuts.Label(combo) + " is unavailable. Choose another save hotkey.";
+        }
+
+        void BeginBinding(int which)
+        {
+            if (binding == which) { CancelBinding(); return; }
+            if (bound) { Shortcuts.UnregisterHotKey(handle, ActionId); bound = false; }
+            binding = which;
+            KeyLabels();
+        }
+
+        void CancelBinding()
+        {
+            if (binding == 0) return;
+            binding = 0;
+            Bind(settings.Hotkey);
+            KeyLabels();
+        }
+
+        void KeyPressed(object sender, KeyEventArgs e)
+        {
+            if (binding == 0)
+            {
+                if (e.Key == Key.Escape && Panel("Editor").Visibility == Visibility.Visible) Home();
+                return;
+            }
+            e.Handled = true;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Escape) { CancelBinding(); return; }
+            int vk = KeyInterop.VirtualKeyFromKey(key);
+            if (vk == 0 || vk >= 160 && vk <= 165) return;
+            if ((Keyboard.Modifiers & ModifierKeys.Windows) != 0) { Toast("Choose a shortcut without the Windows key."); return; }
+            Assign(Shortcuts.WithModifiers(vk));
+        }
+
+        void MousePressed(object sender, MouseButtonEventArgs e)
+        {
+            if (binding == 0) return;
+            int mouse = e.ChangedButton == MouseButton.Middle ? 4 : e.ChangedButton == MouseButton.XButton1 ? 5 :
+                e.ChangedButton == MouseButton.XButton2 ? 6 : 0;
+            if (binding == 2 && mouse != 0) { e.Handled = true; Assign(Shortcuts.WithModifiers(mouse)); }
+            else CancelBinding();
+        }
+
+        internal void Assign(int combo)
+        {
+            if (!Shortcuts.Valid(combo, binding == 2)) { Toast("Choose another key. Esc cancels."); return; }
+            if (combo == (binding == 1 ? settings.TalkKey : settings.Hotkey))
+            { Toast("Choose different keys for saving and talking."); return; }
+            if (binding == 1)
+            {
+                Bind(combo);
+                if (bound || offline) settings.Hotkey = combo;
+                else { Toast(hotkeyError); Bind(settings.Hotkey); }
+            }
+            else
+            {
+                settings.TalkKey = talkKey = combo;
+                Bind(settings.Hotkey);
+            }
+            binding = 0;
+            Changed();
+        }
+
+        void KeyLabels()
+        {
+            Btn("Hotkey").Content = binding == 1 ? "Press keys…" : Shortcuts.Label(settings.Hotkey);
+            Btn("Talk").Content = binding == 2 ? "Press key or mouse…" : "Hold " + Shortcuts.Label(settings.TalkKey);
+            Btn("Talk").FontSize = Btn("Talk").Content.ToString().Length > 17 ? 12 : 14;
+            Btn("Hotkey").FontSize = Btn("Hotkey").Content.ToString().Length > 16 ? 12 : 14;
+        }
+
+        internal async void Save()
+        {
+            if (quitAfterWrite || closing) return;
+            CommitLength();
+            var take = Audio.Mark();
+            if (take == null) { Toast(Audio.Paused ? "Resume recording to save a clip." : "Audio is starting. Try again in a moment."); return; }
+            if (work >= 2) { Toast("Two exports are already in progress."); return; }
+            string root = settings.Folder;
+            work++;
+            try
+            {
+                var clip = await Task.Run(() => Clips.Save(take, root));
+                if (root == settings.Folder) Reload();
+                Toast(clip.Warning ?? String.Format("Saved {0:0.0}s  ·  {1}  ·  {2}", take.Frames / 44100.0,
+                    clip.Tracks.Length == 1 ? "1 track" : clip.Tracks.Length + " tracks", Path.GetFileName(clip.MainMp3)));
+            }
+            catch (Exception e) { Toast(e.Message); }
+            finally { Finished(); }
+        }
+
+        void Finished()
+        {
+            work--;
+            if (work == 0 && quitAfterWrite) Window.Close();
+        }
+    }
+}

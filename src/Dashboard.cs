@@ -1,0 +1,195 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace JohnClipper
+{
+    internal sealed partial class Shell
+    {
+        static string Clock(int seconds) { return String.Format("{0:00}:{1:00}", seconds / 60, seconds % 60); }
+        static string Ago(double seconds) { return "−" + seconds.ToString("0.#") + "s"; }
+
+        TextBlock Text(string value, bool small = false)
+        {
+            var t = new TextBlock { Text = value, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (small) t.Style = Style("Small");
+            return t;
+        }
+
+        Button Button(string text, Action click, string style = null)
+        {
+            var b = new Button { Content = text };
+            if (style != null) b.Style = Style(style);
+            b.Click += delegate { click(); };
+            return b;
+        }
+
+        void Sync()
+        {
+            Btn("Folder").ToolTip = settings.Folder;
+            var seconds = Find<TextBox>("Seconds");
+            if (!seconds.IsKeyboardFocusWithin) seconds.Text = settings.Seconds.ToString();
+            Label("SaveText").Text = "Save last " + settings.Seconds + "s";
+            Btn("Minus").IsEnabled = settings.Seconds > 1;
+            Btn("Plus").IsEnabled = settings.Seconds < 120;
+            Btn("Save").IsEnabled = !Audio.Paused;
+            Label("PauseIcon").Text = Audio.Paused ? "\uE768" : "\uE769";
+            Label("PauseText").Text = Audio.Paused ? "Resume" : "Pause";
+            Btn("Pause").ToolTip = Audio.Paused ? "Start a fresh replay buffer" : "Stop recording and clear the replay buffer";
+            Label("LeftTime").Text = Ago(settings.Seconds);
+            Label("CenterTime").Text = Ago(settings.Seconds * .5);
+            Label("Output").Text = Audio.EndpointOnly ? "Default output only" : "All outputs";
+            Box("Switch").Background = settings.Separate ? Color("Accent") : Color("Muted");
+            Find<FrameworkElement>("Knob").HorizontalAlignment = settings.Separate ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            var modes = new[] { "Off", "Open", "Hold" };
+            for (int i = 0; i < 3; i++)
+            {
+                var b = Btn(modes[i]);
+                b.Background = settings.Mode == i ? (i == 0 ? Color("Rule") : Color("Accent")) : Brushes.Transparent;
+                b.Foreground = settings.Mode == i ? (i == 0 ? Brushes.White : Brushes.Black) : Color("Muted");
+            }
+            Find<Grid>("MicOptions").Visibility = Box("MicMeter").Visibility = Show(settings.Mode > 0);
+            Btn("Talk").Visibility = Show(settings.Mode == 2);
+            var dev = devices.FirstOrDefault(d => d.Id == (settings.Device ?? defaultInput));
+            Label("Input").Text = settings.Device == null ? (dev == null ? "Windows default" : "Default  ·  " + dev.Name) :
+                (dev == null ? "Selected microphone unavailable" : dev.Name);
+            KeyLabels();
+            RefreshApps();
+            if (tray != null)
+            {
+                trayPause.Text = Audio.Paused ? "Resume" : "Pause and clear buffer";
+                traySave.Text = "Save last " + settings.Seconds + "s";
+                traySave.Enabled = !Audio.Paused;
+                tray.Text = "JohnClipper  ·  " + (Audio.Paused ? "Paused" :
+                    settings.Mode == 1 ? "Open mic" : settings.Mode == 2 ? "Push to talk" : "PC audio");
+            }
+            Render();
+        }
+
+        void RefreshApps()
+        {
+            var list = Panel("AppList");
+            Find<ScrollViewer>("AppScroll").Visibility = Show(settings.Separate && !Audio.Paused);
+            var active = Audio.Apps.OrderBy(a => a.Name).ToArray();
+            if (meters.Count == active.Length && active.Length > 0 && active.All(c => meters.ContainsKey(c))) return;
+            meters.Clear();
+            list.Children.Clear();
+            if (active.Length == 0)
+            {
+                var text = Text("Play audio in an app to see its separate track.", true);
+                text.Margin = new Thickness(0,3,0,3);
+                list.Children.Add(text);
+            }
+            foreach (var c in active)
+            {
+                var row = new Grid { Height = 26, ToolTip = c.Name + "  ·  Process " + c.Pid };
+                var meter = new Wave { IsMeter = true, Width = 137, Height = 14, HorizontalAlignment = HorizontalAlignment.Right };
+                var name = Text(c.Name,true);
+                name.Margin = new Thickness(0,0,162,0);
+                row.Children.Add(name);
+                row.Children.Add(meter);
+                list.Children.Add(row);
+                meters.Add(c,meter);
+            }
+        }
+
+        void Render()
+        {
+            long now = History.Now;
+            if (Panel("Home").Visibility != Visibility.Visible) return;
+            string status = Audio.Paused ? "Paused" : Audio.Pc != null && Audio.Pc.Ready ? "Buffering" :
+                Audio.Pc != null && Audio.Pc.Error != null ? "PC audio unavailable" : "Starting audio";
+            string error = hotkeyError ?? settingsError;
+            if (!Audio.Paused)
+            {
+                if (Audio.Mic != null && Audio.Mic.Error != null)
+                    error = "Microphone unavailable. Check your input and Windows microphone permissions. " + Audio.Mic.Error;
+                if (Audio.Pc != null && Audio.Pc.Error != null) error = Audio.Pc.Error;
+                if (error == null && settings.Separate)
+                {
+                    var failed = Audio.Apps.FirstOrDefault(c => c.Error != null);
+                    if (failed != null) error = failed.Name + " could not be isolated. " + failed.Error;
+                    else if (Audio.DiscoveryError != null) error = "App detection unavailable. " + Audio.DiscoveryError;
+                }
+                if (error == null && Audio.EndpointOnly)
+                    error = "Using the default playback device. All-output capture requires Windows 11.";
+                if (Audio.Mic != null && Audio.Mic.Ready && settings.Mode == 2)
+                    Btn("Talk").Foreground = Audio.Mic.Speaking ? Color("Mint") : Color("Ink");
+            }
+            Label("Issue").Visibility = Show(error != null);
+            Label("Issue").Text = error ?? "";
+            Label("Status").Text = status;
+            Find<System.Windows.Shapes.Ellipse>("Light").Fill = Label("Status").Foreground =
+                status == "Buffering" ? Color("Mint") : Color("Muted");
+            int elapsed = Audio.Paused ? 0 : Math.Min(Audio.Seconds, (int)((now - Audio.Since) / History.Rate));
+            Label("Time").Text = Clock(elapsed) + " / " + Clock(settings.Seconds);
+            live.Live(Audio, now);
+            pc.Meter(Audio.Pc, now);
+            mic.Meter(Audio.Mic, now);
+            foreach (var entry in meters) entry.Value.Meter(entry.Key, now);
+        }
+
+        void Reload()
+        {
+            var library = Panel("Library");
+            library.Children.Clear();
+            Clip[] entries;
+            try { entries = Clip.Recent(settings.Folder); }
+            catch (Exception e) { Toast(e.Message); entries = new Clip[0]; }
+            if (entries.Length == 0)
+            {
+                var empty = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                var icon = Text("\uE8D6");
+                icon.Style = Style("Symbol");
+                icon.FontSize = 21;
+                icon.Foreground = Color("Accent");
+                empty.Children.Add(icon);
+                empty.Children.Add(Text("Saved clips will appear here for preview and trimming.", true));
+                library.Children.Add(empty);
+            }
+            foreach (var clip in entries)
+            {
+                var row = new DockPanel { Margin = new Thickness(14,12,14,12) };
+                var go = Button("Trim & export", () => Edit(clip));
+                go.Foreground = Color("Accent");
+                go.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(go,Dock.Right);
+                row.Children.Add(go);
+                var folder = Button("\uE8B7", () => Browse(File.Exists(clip.MainMp3) ? clip.MainMp3 : clip.Folder),"Quiet");
+                folder.FontFamily = new FontFamily("Segoe MDL2 Assets");
+                folder.FontSize = 17;
+                folder.ToolTip = "Show in folder";
+                folder.Margin = new Thickness(4,0,7,0);
+                DockPanel.SetDock(folder,Dock.Right);
+                row.Children.Add(folder);
+                var play = Button("\uE768", () => PlayClip(clip));
+                play.Width = play.Height = 38;
+                play.FontFamily = new FontFamily("Segoe MDL2 Assets");
+                play.Padding = new Thickness(0);
+                play.ToolTip = "Preview the Soundboard selection";
+                play.Margin = new Thickness(0,0,12,0);
+                DockPanel.SetDock(play,Dock.Left);
+                row.Children.Add(play);
+                var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                var when = clip.Title.Substring(5);
+                DateTime time;
+                if (DateTime.TryParseExact(when,"yyyy-MM-dd  HH-mm-ss.fff",System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out time))
+                    when = (time.Date == DateTime.Today ? "Today" : time.ToString("MMM d")) + "  ·  " + time.ToString("h:mm:ss tt");
+                var title = Text(when);
+                title.FontWeight = FontWeights.SemiBold;
+                lines.Children.Add(title);
+                var names = Text(String.Join("  ·  ", clip.Tracks.Select(p => Clip.FileName(p).Replace("App - ",""))),true);
+                names.ToolTip = names.Text;
+                names.Margin = new Thickness(0,2,0,0);
+                lines.Children.Add(names);
+                row.Children.Add(lines);
+                if (library.Children.Count > 0) library.Children.Add(new Border { Height=1, Background = Color("Rule") });
+                library.Children.Add(row);
+            }
+        }
+    }
+}
