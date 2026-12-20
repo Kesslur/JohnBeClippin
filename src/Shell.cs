@@ -308,16 +308,19 @@ namespace JohnBeClippin
 
         void ChooseFolder()
         {
-            using (var picker = new Forms.FolderBrowserDialog { Description = "Choose where JohnBeClippin saves clips", SelectedPath = settings.Folder })
-                if (picker.ShowDialog() == Forms.DialogResult.OK)
-                {
-                    settings.Folder = picker.SelectedPath;
-                    Changed();
-                    Options(false);
-                    Home();
-                    Reload();
-                    Toast("Clips will be saved in " + settings.Folder);
-                }
+            try
+            {
+                var folder = FirstRun.PickFolder(Window, settings.Folder);
+                if (folder == null) return;
+                FirstRun.SaveFolder(settings, folder);
+                settingsError = null;
+                Options(false);
+                Home();
+                Reload();
+                Toast("Clips will be saved in " + settings.Folder);
+            }
+            catch (Exception e) { settingsError = e.Message; }
+            Sync();
         }
 
         void Browse(string path)

@@ -10,8 +10,11 @@ namespace JohnBeClippin
     public sealed class Settings
     {
         public int Seconds = 15;
-        public int Hotkey = 0x77; // F8
-        public int TalkKey = 0x56; // V
+        public int Hotkey = 0x24; // Home
+        public int TalkKey; // In-game. Preserve the original XML field on upgrade.
+        public int DiscordKey; // Manual shortcut only. Auto reads the current Discord setting.
+        public bool DiscordAuto = true;
+        internal bool NeedsFolder;
         public int Mode;
         public bool Separate = true;
         public bool StartWithWindows = true;
@@ -49,7 +52,12 @@ namespace JohnBeClippin
             bool migrating = !File.Exists(path);
             if (migrating && Directory.Exists(oldClips)) s.Folder = oldClips;
             string source = migrating ? legacy : path;
-            if (File.Exists(source))
+            if (!File.Exists(source))
+            {
+                // No persisted preferences until the first folder choice is confirmed.
+                s.NeedsFolder = true;
+                return s;
+            }
             try
             {
                 var doc = new XmlDocument { XmlResolver = null };
@@ -61,12 +69,14 @@ namespace JohnBeClippin
                 int seconds = Number(root,"Seconds",15);
                 int mode = Number(root,"Mode",0);
                 int key = Number(root,"Hotkey",s.Hotkey);
-                int talk = Number(root,"TalkKey",s.TalkKey);
+                int talk = Number(root,"TalkKey",0);
+                int discord = Number(root,"DiscordKey",0);
                 if (seconds >= 1 && seconds <= 120) s.Seconds = seconds;
                 if (mode >= 0 && mode <= 2) s.Mode = mode;
                 if (Shortcuts.Valid(key,false)) s.Hotkey = key;
                 if (Shortcuts.Valid(talk,true) && talk != s.Hotkey) s.TalkKey = talk;
-                if (s.TalkKey == s.Hotkey) s.TalkKey = 0x42;
+                s.DiscordAuto = Flag(root,"DiscordAuto",true);
+                if (Shortcuts.Valid(discord,true) && discord != s.Hotkey) s.DiscordKey = discord;
                 s.Separate = Flag(root,"Separate",true);
                 s.StartWithWindows = Flag(root,"StartWithWindows",true);
                 s.Paused = Flag(root,"Paused",false);
@@ -122,10 +132,10 @@ namespace JohnBeClippin
 
         static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-        // Poll only the assigned push-to-talk chord, only when its mic is open.
+        // An empty slot never polls the keyboard or opens the microphone gate.
         public static bool Held(int combo)
         {
-            return Down(combo & 255) && ((combo & 256) == 0 || Down(0x12)) &&
+            return combo != 0 && Down(combo & 255) && ((combo & 256) == 0 || Down(0x12)) &&
                 ((combo & 512) == 0 || Down(0x11)) && ((combo & 1024) == 0 || Down(0x10));
         }
 

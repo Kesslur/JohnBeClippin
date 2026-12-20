@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$Hardware, [switch]$Stress, [switch]$RecycleTest)
+param([switch]$Test, [switch]$Hardware, [switch]$Stress, [switch]$RecycleTest, [switch]$Stage)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -53,11 +53,12 @@ try {
 
 $refs = @('System.dll','System.Core.dll','System.Xml.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { "/reference:$fx\$_" }
 $flags = @('/nologo','/optimize+','/unsafe','/platform:x64','/codepage:65001','/warn:4','/win32manifest:src\app.manifest','/win32icon:build\JohnBeClippin.ico','/resource:src\Main.xaml,Main.xaml')
-& $csc @flags @refs /target:winexe /out:JohnBeClippin.exe src\*.cs
+$output = if ($Stage) { 'build\JohnBeClippin.exe' } else { 'JohnBeClippin.exe' }
+& $csc @flags @refs /target:winexe "/out:$output" src\*.cs
 if ($LASTEXITCODE) { throw 'JohnBeClippin compilation failed' }
-Get-Item JohnBeClippin.exe | Select-Object FullName,Length
+Get-Item -LiteralPath $output | Select-Object FullName,Length
 $probes = @()
-if ($Test) { $probes += @('CoreProbe','Mp3Probe','UiProbe') }
+if ($Test) { $probes += @('CoreProbe','Mp3Probe','FirstRunProbe','UiProbe') }
 if ($Stress) { $probes += @('BufferStress','SaveStress','EditorStress','LibraryStress') }
 if ($RecycleTest) { $probes += 'RecycleProbe' }
 if ($Hardware) { $probes += @('DesktopProbe','DevicesProbe','WasapiProbe','DiscoveryProbe') }

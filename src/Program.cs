@@ -7,7 +7,7 @@ using System.Windows.Interop;
 [assembly: AssemblyTitle("JohnBeClippin")]
 [assembly: AssemblyProduct("JohnBeClippin")]
 [assembly: AssemblyDescription("Audio replay and Discord Soundboard clips")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 namespace JohnBeClippin
 {
@@ -26,9 +26,14 @@ namespace JohnBeClippin
                 {
                     // A small 2-D level display doesn't need its own GPU context.
                     System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
-                    var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     var options = Settings.Load();
                     if (signIn && !options.StartWithWindows) return 0;
+                    if (options.NeedsFolder)
+                    {
+                        // A stale startup shortcut must not show setup or record at sign-in.
+                        if (signIn || !FirstRun.Choose(options)) return 0;
+                    }
                     if (!signIn && options.Warning == null)
                     {
                         try { Startup.SetEnabled(options.StartWithWindows); }
@@ -36,6 +41,7 @@ namespace JohnBeClippin
                     }
                     var shell = new Shell(options, false);
                     app.MainWindow = shell.Window;
+                    app.ShutdownMode = ShutdownMode.OnMainWindowClose;
                     var hook = ThreadPool.RegisterWaitForSingleObject(show, delegate {
                         if (!app.Dispatcher.HasShutdownStarted)
                             app.Dispatcher.BeginInvoke(new Action(shell.Restore));

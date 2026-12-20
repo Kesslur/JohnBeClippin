@@ -238,7 +238,7 @@ internal static class CoreProbe
             "<Mode>0</Mode><Separate>true</Separate></Settings>";
         File.WriteAllText(prior,xml);
         var s = Settings.Load(local,music);
-        Check(s.Warning == null && File.Exists(s.StoragePath) && s.StoragePath != prior,"Migrate existing preferences");
+        Check(!s.NeedsFolder && s.Warning == null && File.Exists(s.StoragePath) && s.StoragePath != prior,"Migrate existing preferences");
         Check(s.Folder == oldFolder && s.Seconds == 20 && s.Hotkey == 119 && s.TalkKey == 86,"Original folder and keys");
         Check(s.StartWithWindows && !s.Paused && s.Mode == 0 && s.Separate,"Launch defaults for upgrade");
         s.Seconds = 45;
@@ -262,7 +262,8 @@ internal static class CoreProbe
         Check(Settings.Load(Path.Combine(root,"MissingPrefs"),music).Folder == oldFolder,"Previous clips without XML");
         var clean = Settings.Load(Path.Combine(root,"Fresh"),Path.Combine(root,"New music"));
         Check(clean.Warning == null && clean.Folder.EndsWith("JohnBeClippin") && clean.Mode == 0 &&
-            clean.StartWithWindows && clean.Seconds == 15 && clean.Separate,"New user preferences");
+            clean.StartWithWindows && clean.Seconds == 15 && clean.Separate && clean.Hotkey == 0x24 &&
+            clean.DiscordAuto && clean.TalkKey == 0 && clean.DiscordKey == 0 && clean.NeedsFolder,"New user preferences");
         string exe = Path.Combine(root,"folder with spaces","JohnBeClippin.exe");
         Check(Startup.Command(exe) == "\"" + exe + "\" --background","Startup safely quotes the full path");
     }
