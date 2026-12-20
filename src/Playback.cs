@@ -131,7 +131,9 @@ namespace JohnBeClippin
             var button = cut ? preview : playFull;
             if (playback != null && playback.Control == button) { StopPreview(); return; }
             StopPreview();
-            var sources = Included().Select(l => l.Source).ToArray();
+            var mix = Included();
+            var sources = mix.Select(l => l.Source).ToArray();
+            var levels = mix.Select(l => l.Gain).ToArray();
             if (sources.Length == 0) return;
             var gain = clipGain;
             int start = cut ? selected.Wave.Start : 0;
@@ -145,9 +147,8 @@ namespace JohnBeClippin
             trackLabel.FontFamily = new FontFamily("Consolas");
             StartPlayback(run, delegate
             {
-                if (!cut) return gain.Listen(TrackMix.Full(sources,count));
-                // Apply the same edge fades and gain, in the same order, as export.
-                return gain.Listen(new PcmStream(Clips.Selection(TrackMix.Cut(sources,start,count),0,count)));
+                return gain.Listen(cut ? TrackMix.Preview(sources,start,count,levels) :
+                    TrackMix.Full(sources,count,levels));
             });
         }
 

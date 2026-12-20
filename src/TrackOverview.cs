@@ -166,10 +166,11 @@ namespace JohnBeClippin
             }
         }
 
-        internal Stream FullTrack()
+        internal Stream FullTrack(int start = 0)
         {
             // The imported buffer is immutable and already in playback format.
-            if (importedPcm != null) return new PcmStream(importedPcm);
+            if (start < 0 || start > Frames) throw new ArgumentOutOfRangeException("start");
+            if (importedPcm != null) return new PcmStream(importedPcm,start);
             var file = File.OpenRead(path);
             try
             {
@@ -178,7 +179,8 @@ namespace JohnBeClippin
                     if (Clips.ValidateWave(f) / 4 != Frames || File.GetLastWriteTimeUtc(path) != modified)
                         throw new InvalidDataException("The selected track has changed. Reopen the clip.");
                 }
-                return file; // positioned directly after the WAV header
+                if (start > 0) file.Seek(4L * start,SeekOrigin.Current);
+                return file;
             }
             catch { file.Dispose(); throw; }
         }

@@ -6,7 +6,7 @@ A portable audio replay recorder for Windows 11 x64. Save the last 1–300 secon
 
 ## License
 
-Copyright © 2026 Kesslur. JohnBeClippin is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). It comes without warranty. The license covers the source and releases in this repository, including the original JohnClipper v1.0.0. Each [release](https://github.com/Kesslur/JohnBeClippin/releases) includes the corresponding source under its version tag. See [Build and verify](#build-and-verify) to build the app.
+Copyright © 2026 Kesslur. JohnBeClippin is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). It comes without warranty. Open **Settings → GPLv3 license** in the app to read the license offline. The license covers the source and releases in this repository, including the original JohnClipper v1.0.0. Each [release](https://github.com/Kesslur/JohnBeClippin/releases) includes the corresponding source under its version tag. See [Build and verify](#build-and-verify) to build the app.
 
 ## Record your first clip
 
@@ -42,9 +42,20 @@ The play button beside a recent clip plays the full recording and shows progress
 
 With a track focused, use **↑** or **↓** to focus another source, **Enter** to include or mute it, **←** or **→** to move by 0.1 seconds, **Shift** with those arrows to move by 0.01 seconds, and **Space** to preview or stop playback. **Esc** returns to the clip list.
 
+## Balance your microphone and Discord
+
+In **Trim & export**, check **You · Mic** and **Discord**. Use the slider below each track name to adjust it from −24 to +24 dB. For a loud mic and quiet call, try **−6 dB** on your mic and **+6 dB** on Discord. Click **Preview** and adjust as you listen. Click the dB value to reset only that track.
+
+- **Solo** and mute keep each level until you leave the editor. Muted tracks stay out of the mix even if you move their sliders.
+- **Master** controls the whole mix. **Auto** measures the highlighted audio after your track adjustments. **Reset** restores just the master level.
+- Click **Export mix MP3** to save the balance you hear. Starting a new edit restores all levels to 0 dB. For a single track, use **Volume**.
+- Separate sliders require separate tracks. If you only have a finished MP3, reopen the original clip folder or import separate files.
+
+![Balancing Discord at +6 dB with You · Mic at −6 dB](docs/balance.png)
+
 ## Boost a quiet clip
 
-Open **Trim & export**, check the tracks you want and highlight the cut. Click **Auto** to boost that mix toward a peak of −1 dB, up to +24 dB. A louder sound outside the highlight won't affect the measurement. Use **Preview** to listen and fine-tune **Volume** from −24 to +24 dB. Start with your speakers low, especially when playing the entire recording.
+Open **Trim & export**, check the tracks you want and highlight the cut. Click **Auto** to boost that mix toward a peak of −1 dB, up to +24 dB. A louder sound outside the highlight won't affect the measurement. Use **Preview** to listen and fine-tune **Master** (or **Volume** on a single track) from −24 to +24 dB. Start with your speakers low, especially when playing the entire recording.
 
 **Play**, **Preview** and **Export** all use the same volume setting. You can move the slider while listening. A stereo limiter controls loud peaks when boosting. **Reset** returns to 0 dB. Each time you open the editor it starts at 0 dB. Export saves a new MP3 and leaves the originals untouched.
 
@@ -137,4 +148,4 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 
 **-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
-**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.
+**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, independent stereo track balances, 16 boosted tracks at once, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

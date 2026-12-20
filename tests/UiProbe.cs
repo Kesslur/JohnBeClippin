@@ -210,11 +210,7 @@ internal static class UiProbe
         gain.Value=-24;
         Until(() => save.IsEnabled,"Write boosted MP3");
         var path = Directory.GetFiles(dir,"*.mp3").Single();
-        var decoded = AudioFile.Decode(path,3*rate,false,System.Threading.CancellationToken.None);
-        double energy = 0;
-        for (int i=rate/2; i<rate+rate/2; ++i)
-            energy += (double)decoded[i*2]*decoded[i*2];
-        double actual = 20*Math.Log10(Math.Sqrt(energy/rate)*Math.Sqrt(2)/1700);
+        double actual = MeasureTone(path);
         Check(Math.Abs(actual-12)<1.2,"MP3 must use the gain at the time of export");
         Check(Clips.ReadWave(paths[0]).SequenceEqual(quiet),"Boost changed the original");
         press(reset);
@@ -235,6 +231,84 @@ internal static class UiProbe
         Until(() => next.IsEnabled,"Reopen after Auto");
         Check(next.Value==0,"Volume from another edit leaked into the new clip");
         Console.WriteLine("Volume passed cancellation, fresh clips, Auto, boosted playback and MP3 round trip (+12 dB requested, {0:+0.00} dB measured).",actual);
+        Balance(shell,editor,clip);
+    }
+
+    // Measure the middle second, away from the MP3 encoder padding and fades.
+    static double MeasureTone(string path)
+    {
+        const int rate = History.Rate;
+        var decoded = AudioFile.Decode(path,3*rate,false,System.Threading.CancellationToken.None);
+        double energy = 0;
+        for (int i=rate/2; i<rate+rate/2; ++i)
+            energy += (double)decoded[i*2]*decoded[i*2];
+        return 20*Math.Log10(Math.Sqrt(energy/rate)*Math.Sqrt(2)/1700);
+    }
+
+    static void Balance(Shell shell, StackPanel editor, Clip clip)
+    {
+        const int rate = History.Rate;
+        var wave = (Wave)editor.FindName("Wave0");
+        var discord = (Slider)editor.FindName("TrackGain0");
+        var mic = (Slider)editor.FindName("TrackGain1");
+        var master = (Slider)editor.FindName("ClipGain");
+        var auto = (Button)editor.FindName("AutoGain");
+        var save = (Button)editor.FindName("Export");
+        Action<string> press = key => ((Button)editor.FindName(key)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wave.Start = rate;
+        wave.End = 3*rate;
+        wave.Edited();
+        press("Track1");
+        Check(discord.IsEnabled && mic.IsEnabled && discord.Value==0 && mic.Value==0,"Independent neutral controls");
+        discord.Value=6;
+        mic.Value=-6;
+        press("Solo0");
+        press("Track1");
+        Check(discord.Value==6 && mic.Value==-6 && master.Value==0,"Solo and mute must remember each level");
+        Snap(shell.Window,"balance");
+
+        // The inverted tone now partially cancels the boosted one. Measuring
+        // before the track controls would see silence instead of a 21 dB boost.
+        press("AutoGain");
+        Until(() => auto.IsEnabled,"Measure balanced selection");
+        Check(master.Value==21,"Auto must measure the adjusted mix");
+        press("ResetGain");
+        Check(master.Value==0 && discord.Value==6 && mic.Value==-6,"Master reset changed the balance");
+        master.Value=3;
+        var tracks = clip.Tracks.Select(f => new TrackOverview(f,System.Threading.CancellationToken.None)).ToArray();
+        var full = TrackMix.Cut(tracks,0,4*rate,new[] { 6,-6 });
+        var cut = Clips.Selection(full,rate,2*rate);
+        ClipGain.Apply(full,3);
+        ClipGain.Apply(cut,3);
+        var device = Start(shell,(Button)editor.FindName("Play"),full);
+        press("Play");
+        Until(() => device.Stopped,"Stop balanced full playback");
+        device = Start(shell,(Button)editor.FindName("Preview"),cut);
+        press("Preview");
+        Until(() => device.Stopped,"Stop balanced preview");
+
+        press("Export");
+        press("TrackReset0");
+        Check(discord.Value==0 && mic.Value==-6 && master.Value==3,"Reset affected another level");
+        press("TrackReset1");
+        Check(mic.Value==0,"Reset the microphone");
+        master.Value=0;
+        Until(() => save.IsEnabled,"Export balanced MP3");
+        double actual = MeasureTone(Directory.GetFiles(clip.Folder,"Mix - cut *.mp3").Single());
+        double expected = 3 + 20*Math.Log10(Math.Pow(10,.3)-Math.Pow(10,-.3));
+        Check(Math.Abs(actual-expected)<.8,"MP3 should use both track levels and master from the export click");
+
+        discord.Value=6;
+        mic.Value=-6;
+        press("AutoGain");
+        mic.Value=-12;
+        Until(() => auto.IsEnabled,"Track edit supersedes pending Auto");
+        Check(master.Value==0,"Old analysis replaced the master after a track edit");
+        shell.Edit(clip);
+        Until(() => ((Wave)editor.FindName("Wave0")).HasPeaks,"Reopen after balancing");
+        Check(((Slider)editor.FindName("TrackGain0")).Value==0 && ((Slider)editor.FindName("TrackGain1")).Value==0,
+            "Track levels leaked into another session");
+        Console.WriteLine("Balance passed Solo, reset, Auto, fresh clips, Play, Preview and MP3 ({0:+0.00} dB expected, {1:+0.00} dB measured).",expected,actual);
     }
 
     [STAThread]
@@ -272,6 +346,12 @@ internal static class UiProbe
             Click(window,"Preferences");
             ((TextBlock)window.FindName("SavePath")).Text = @"Music\JohnBeClippin";
             Snap(window,"settings");
+            Click(window,"License");
+            var license = (TextBox)window.FindName("LicenseText");
+            Check(license.Visibility == Visibility.Visible && license.Text.Contains("END OF TERMS AND CONDITIONS")
+                && license.Text.Contains("github.com/Kesslur/JohnBeClippin"),"GPLv3 and source location included");
+            Click(window,"License");
+            Check(license.Visibility == Visibility.Collapsed,"Return to settings");
             int sounds = 0;
             short[] heard = null;
             shell.SoundOutput = (samples, token) => { heard = samples; System.Threading.Interlocked.Increment(ref sounds); };

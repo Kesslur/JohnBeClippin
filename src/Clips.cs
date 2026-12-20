@@ -300,14 +300,22 @@ namespace JohnBeClippin
                 throw new ArgumentException("Select up to 4.9 seconds of audio.");
             short[] samples = new short[length * 2];
             Buffer.BlockCopy(data, start * 4, samples, 0, length * 4);
-            int fade = Math.Min(Rate / 250, length / 2);
-            for (int i = 0; i < fade * 2; i++)
-            {
-                int j = samples.Length - 1 - i;
-                samples[i] = (short)(samples[i] * (i / 2) / fade);
-                samples[j] = (short)(samples[j] * (i / 2) / fade);
-            }
+            FadeEdges(samples,0,length,length);
             return samples;
+        }
+
+        // Shared by streaming preview and the materialized MP3 selection.
+        internal static void FadeEdges(short[] samples, int start, int count, int length)
+        {
+            int fade = Math.Min(Rate / 250, length / 2);
+            if (start >= fade && start + count <= length - fade) return;
+            for (int i = 0; i < count; i++)
+            {
+                int distance = Math.Min(start+i,length-1-start-i);
+                if (distance >= fade) continue;
+                samples[i*2] = (short)(samples[i*2] * distance / fade);
+                samples[i*2+1] = (short)(samples[i*2+1] * distance / fade);
+            }
         }
 
         public static void Export(string file, short[] data, int start, int length, int db = 0)

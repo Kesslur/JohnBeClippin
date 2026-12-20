@@ -23,6 +23,9 @@ namespace JohnBeClippin
             internal TextBlock Mark;
             internal Wave Wave;
             internal TrackOverview Source;
+            internal readonly ClipGain Gain = new ClipGain();
+            internal Slider Fader;
+            internal Button Level;
         }
 
         TextBlock trackLabel;
@@ -125,7 +128,7 @@ namespace JohnBeClippin
             lanes = new Lane[files.Length];
             var panel = new StackPanel();
             root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(14,15,14,13), Child = panel });
-            var heading = new DockPanel { Margin = new Thickness(10,0,lanes.Length > 5 ? 22 : 10,10) };
+            var heading = new DockPanel { Margin = new Thickness(10,0,lanes.Length > 4 ? 22 : 10,10) };
             trackLabel = Text(lanes.Length == 1 ? "1 track" : lanes.Length + " tracks");
             root.RegisterName("PlaybackTime",trackLabel);
             trackLabel.Width = 177;
@@ -203,15 +206,16 @@ namespace JohnBeClippin
                 };
                 root.RegisterName("Wave"+i,wave);
                 var line = new DockPanel();
-                line.Children.Add(btn);
-                line.Children.Add(solo);
+                if (lanes.Length == 1) line.Children.Add(btn);
+                else line.Children.Add(TrackControls(root,lane,i));
                 line.Children.Add(wave);
                 var row = lane.Row = new Border {
-                    Height = clip.Imported && lanes.Length == 1 ? 148 : lanes.Length < 3 ? 87 : lanes.Length < 5 ? 63 : 51,
+                    Height = clip.Imported && lanes.Length == 1 ? 148 : lanes.Length < 3 ? 87 : 63,
                     Margin = new Thickness(0,2,0,2), Padding = new Thickness(8,1,8,1),
                     CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
                     Child = line
                 };
+                root.RegisterName("TrackRow"+i,row);
                 rows.Children.Add(row);
                 btn.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { TrackKey(lane,e); };
             }
@@ -412,6 +416,13 @@ namespace JohnBeClippin
             foreach (var lane in lanes.Where(l => l.Source != null))
             {
                 bool on = lane.Included;
+                if (lane.Fader != null)
+                {
+                    lane.Fader.IsEnabled = true;
+                    lane.Fader.Opacity = on ? 1 : .55;
+                    lane.Level.IsEnabled = true;
+                    lane.Level.Foreground = on ? lane.Wave.Tint : Color("Muted");
+                }
                 lane.Wave.IsSelected = on;
                 lane.Row.Background = on ? Color("Rule") : Window.Background;
                 lane.Row.BorderBrush = on ? lane.Wave.Tint : Brushes.Transparent;
@@ -561,6 +572,7 @@ namespace JohnBeClippin
             exporting = true;
             var mix = Included();
             var sources = mix.Select(l => l.Source).ToArray();
+            var levels = mix.Select(l => l.Gain.Decibels).ToArray();
             int start = selected.Wave.Start, count = selected.Wave.End - start;
             int db = clipGain.Decibels;
             editRevision++;
@@ -576,7 +588,7 @@ namespace JohnBeClippin
                 await Task.Run(() =>
                 {
                     if (imported) Directory.CreateDirectory(directory);
-                    Clips.Export(file,TrackMix.Cut(sources,start,count),0,count,db);
+                    Clips.Export(file,TrackMix.Cut(sources,start,count,levels),0,count,db);
                 });
                 if (button == export && lanes != null && !quitAfterWrite)
                 {

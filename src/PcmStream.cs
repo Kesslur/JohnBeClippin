@@ -8,14 +8,19 @@ namespace JohnBeClippin
     internal sealed class PcmStream : Stream
     {
         readonly short[] data;
+        readonly int first;
         int offset;
 
-        internal PcmStream(short[] samples) { data = samples; }
+        internal PcmStream(short[] samples, int start = 0)
+        {
+            data = samples;
+            first = start * 4;
+        }
 
         public override bool CanRead { get { return true; } }
         public override bool CanWrite { get { return false; } }
         public override bool CanSeek { get { return false; } }
-        public override long Length { get { return data.Length * 2L; } }
+        public override long Length { get { return data.Length * 2L - first; } }
         public override long Position
         {
             get { return offset; }
@@ -25,7 +30,7 @@ namespace JohnBeClippin
         public override int Read(byte[] output, int index, int count)
         {
             int bytes = Math.Min(count,(int)Length-offset);
-            Buffer.BlockCopy(data,offset,output,index,bytes);
+            Buffer.BlockCopy(data,first+offset,output,index,bytes);
             offset += bytes;
             return bytes;
         }

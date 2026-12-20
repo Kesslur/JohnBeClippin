@@ -18,21 +18,63 @@ namespace JohnBeClippin
                 if (track == null) throw new ArgumentException("Wait for the selected tracks to load.");
         }
 
-        static void Add(long[] sum, short[] pcm, int samples)
+        // Accumulate before limiting so opposite signals can cancel even when
+        // a boosted lane by itself would exceed the 16-bit output range.
+        const long Unity = 1L << 24;
+
+        sealed class Fader
         {
-            for (int i = 0; i < samples; i++) sum[i] += pcm[i];
+            readonly ClipGain control;
+            long scale, target;
+            int db, ramp;
+
+            internal Fader(ClipGain control)
+            {
+                this.control = control;
+                db = control == null ? 0 : control.Decibels;
+                scale = target = Scale(db);
+            }
+
+            static long Scale(int value)
+            {
+                return (long)Math.Round(Unity * Math.Pow(10,value / 20.0));
+            }
+
+            internal void Add(long[] sum, short[] samples, int size)
+            {
+                int next = control == null ? 0 : control.Decibels;
+                if (next != db)
+                {
+                    db = next;
+                    target = Scale(next);
+                    ramp = History.Rate / 200; // five milliseconds per change
+                }
+                int i = 0;
+                while (ramp > 0 && i < size)
+                {
+                    scale += (target - scale) / ramp--;
+                    sum[i] += samples[i] * scale;
+                    sum[i+1] += samples[i+1] * scale;
+                    i += 2;
+                }
+                for (; i < size; i++) sum[i] += samples[i] * scale;
+            }
         }
 
-        static void Render(long[] sum, short[] pcm, int samples)
+        void Render(int samples)
         {
-            // Unity gain up to -3 dBFS, then roll off smoothly toward full scale.
-            // Only the combined signal is limited, never an individual track.
-            const int knee = 23170, room = Int16.MaxValue - knee;
+            // Keep single tracks bit-exact at unity. For a solo boost the
+            // original sample is the floor for the soft knee, so raising
+            // the fader never makes a loud sample quieter.
             for (int i = 0; i < samples; i++)
             {
-                long v = sum[i];
+                int v = (int)Math.Round(sum[i] / (double)Unity);
+                int knee = 23170;
+                if (inputs.Length == 1) knee = Math.Max(knee,Math.Abs((int)pcm[i]));
                 if (v > knee || v < -knee)
                 {
+                    int room = Int16.MaxValue - knee;
+                    if (room <= 0) continue; // solo source is already at full scale
                     double excess = (Math.Abs(v) - knee) / (double)room;
                     v = Math.Sign(v) * (knee + (int)Math.Round(room * Math.Tanh(excess)));
                 }
@@ -40,71 +82,66 @@ namespace JohnBeClippin
             }
         }
 
-        internal static short[] Cut(TrackOverview[] tracks, int start, int count)
+        internal static short[] Cut(TrackOverview[] tracks, int start, int count, int[] levelsDb = null)
         {
             Validate(tracks);
-            if (count < 1 || count > Clips.Limit) throw new ArgumentOutOfRangeException("count");
-            if (start < 0 || start > MaxFrames - count) throw new ArgumentOutOfRangeException("start");
-            long[] sum = tracks.Length == 1 ? null : new long[count * 2];
-            short[] result = null;
-            foreach (var track in tracks)
+            if (levelsDb != null && levelsDb.Length != tracks.Length)
+                throw new ArgumentException("Each track needs a volume.");
+            ClipGain[] levels = levelsDb == null ? null :
+                Array.ConvertAll(levelsDb, db => new ClipGain { Decibels = db });
+            // Freeze the levels on export and Auto. Read through the same
+            // mixer as playback, including padding for shorter imports.
+            using (var stream = new TrackMix(tracks,start,count,levels,true,false))
             {
-                int take = Math.Min(count, track.Frames - start);
-                if (take <= 0)
-                {
-                    // A later selection can lie entirely in this lane's padding.
-                    // Still check for a stale file just as full playback does.
-                    using (track.FullTrack()) { }
-                    continue;
-                }
-                var cut = track.ReadCut(start, take);
-                if (sum == null)
-                {
-                    if (take < count) Array.Resize(ref cut, count * 2);
-                    return cut;
-                }
-                Add(sum, cut, cut.Length);
-                if (take == count) result = cut; // Reuse one of the private copies.
+                var result = new short[count*2];
+                var bytes = new byte[16384];
+                int n;
+                while ((n = stream.Read(bytes,0,bytes.Length)) > 0)
+                    Buffer.BlockCopy(bytes,0,result,(int)stream.Position-n,n);
+                return result;
             }
-            if (result == null) result = new short[count * 2];
-            if (sum != null) Render(sum, result, result.Length);
-            return result;
         }
 
-        // Only the handles and source lengths scale with track count. One PCM
-        // block doubles as scratch space for every source and the output queue.
         readonly Stream[] inputs;
         readonly int[] sizes;
-        readonly byte[] block = new byte[16384];
-        readonly short[] pcm;
-        readonly long[] sum;
+        readonly Fader[] faders;
+        readonly byte[] block = new byte[4096];
+        readonly short[] pcm = new short[2048];
+        readonly long[] sum = new long[2048];
         readonly int length;
+        readonly bool fade;
         int position, offsetInBlock, buffered;
         bool disposed;
 
-        internal static Stream Full(TrackOverview[] tracks, int frames)
+        internal static Stream Full(TrackOverview[] tracks, int frames, ClipGain[] levels = null)
         {
-            Validate(tracks);
-            if (frames < 1 || frames > MaxFrames) throw new ArgumentOutOfRangeException("frames");
-            return new TrackMix(tracks, frames);
+            return new TrackMix(tracks,0,frames,levels,false,false);
         }
 
-        TrackMix(TrackOverview[] tracks, int frames)
+        internal static Stream Preview(TrackOverview[] tracks, int start, int count, ClipGain[] levels)
         {
+            return new TrackMix(tracks,start,count,levels,true,true);
+        }
+
+        TrackMix(TrackOverview[] tracks, int start, int frames, ClipGain[] levels, bool cut, bool fade)
+        {
+            Validate(tracks);
+            if (frames < 1 || frames > (cut ? Clips.Limit : MaxFrames)) throw new ArgumentOutOfRangeException("frames");
+            if (start < 0 || start > MaxFrames - frames) throw new ArgumentOutOfRangeException("start");
+            if (levels != null && levels.Length != tracks.Length) throw new ArgumentException("Each track needs a volume.");
+            this.fade = fade;
             length = frames * FrameBytes;
             inputs = new Stream[tracks.Length];
             sizes = new int[tracks.Length];
-            if (tracks.Length > 1)
-            {
-                pcm = new short[block.Length / 2];
-                sum = new long[pcm.Length];
-            }
+            faders = new Fader[tracks.Length];
             try
             {
                 for (int i = 0; i < inputs.Length; i++)
                 {
-                    inputs[i] = tracks[i].FullTrack();
-                    sizes[i] = tracks[i].Frames * FrameBytes;
+                    int at = Math.Min(start,tracks[i].Frames);
+                    inputs[i] = tracks[i].FullTrack(at);
+                    sizes[i] = (tracks[i].Frames-at) * FrameBytes;
+                    faders[i] = new Fader(levels == null ? null : levels[i]);
                 }
             }
             catch { Dispose(); throw; }
@@ -114,7 +151,7 @@ namespace JohnBeClippin
         {
             offsetInBlock = 0;
             buffered = Math.Min(length - position, block.Length);
-            if (sum != null) Array.Clear(sum, 0, buffered / 2);
+            Array.Clear(sum, 0, buffered / 2);
             for (int i = 0; i < inputs.Length; i++)
             {
                 int size = Math.Max(0, Math.Min(buffered, sizes[i] - position));
@@ -124,15 +161,11 @@ namespace JohnBeClippin
                     if (n == 0) throw new EndOfStreamException("A selected track is incomplete.");
                     read += n;
                 }
-                if (sum == null)
-                {
-                    Array.Clear(block, size, buffered - size);
-                    return;
-                }
                 Buffer.BlockCopy(block, 0, pcm, 0, size);
-                Add(sum, pcm, size / 2);
+                faders[i].Add(sum,pcm,size/2);
             }
-            Render(sum, pcm, buffered / 2);
+            Render(buffered / 2);
+            if (fade) Clips.FadeEdges(pcm,position/FrameBytes,buffered/FrameBytes,length/FrameBytes);
             Buffer.BlockCopy(pcm, 0, block, 0, buffered);
         }
 

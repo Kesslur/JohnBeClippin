@@ -128,6 +128,7 @@ namespace JohnBeClippin
             On("Folder", () => Browse(settings.Folder));
             On("Preferences", () => Options(!Find<Grid>("Options").IsVisible));
             On("Done", () => Options(false));
+            On("License", () => LicenseView(Find<TextBox>("LicenseText").Visibility != Visibility.Visible));
             On("Startup", ToggleStartup);
             Box("OptionsBackground").MouseLeftButtonDown += delegate { Options(false); };
             On("Location", ChooseFolder);
@@ -228,8 +229,25 @@ namespace JohnBeClippin
             Sync();
         }
 
+        void LicenseView(bool open)
+        {
+            var text = Find<TextBox>("LicenseText");
+            if (open)
+            {
+                using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("LICENSE")))
+                    text.Text = "JohnBeClippin © 2026 Kesslur\nGPLv3 with no warranty\n" +
+                        "https://github.com/Kesslur/JohnBeClippin\n\n" + reader.ReadToEnd();
+                text.ScrollToHome();
+            }
+            else text.Clear();
+            text.Visibility = Show(open);
+            Panel("SettingsForm").Visibility = Show(!open);
+            Btn("License").Content = open ? "Back to settings" : "GPLv3 license";
+        }
+
         void Options(bool open)
         {
+            if (!open) LicenseView(false);
             Find<Grid>("Options").Visibility = Show(open);
             Find<ScrollViewer>("Scroll").IsEnabled = !open;
             if (open)

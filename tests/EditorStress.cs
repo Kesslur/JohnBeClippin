@@ -129,7 +129,8 @@ internal static class EditorStress
             shell.Edit(Fixture(folder,broken,longPath,absent,shortPath,inaccessible.Name,longPath));
             Until(() => Named<Wave>("Wave5").HasPeaks,"Recover after invalid lanes");
             foreach (int index in new[] {0,2,3,4})
-                Check(!Named<Button>("Track"+index).IsEnabled && !Named<Wave>("Wave"+index).HasPeaks,
+                Check(!Named<Button>("Track"+index).IsEnabled && !Named<Wave>("Wave"+index).HasPeaks &&
+                    !Named<Slider>("TrackGain"+index).IsEnabled && !Named<Button>("TrackReset"+index).IsEnabled,
                     "Keep invalid lane disabled");
             var good = Named<Wave>("Wave1");
             Check(good.IsSelected && good.End==LongFrames && good.Start==LongFrames-Clips.Limit,
@@ -145,8 +146,7 @@ internal static class EditorStress
             for (int i=0; i<LongFrames/4410+5; i++) Click(shifts[0]);
             Check(good.Start==LongFrames-Clips.Limit && good.End==LongFrames,"Clamp end");
             shell.Edit(Fixture(folder,absent,broken));
-            var label = Named<Button>("Track1");
-            Until(()=>((Border)((DockPanel)label.Parent).Parent).ToolTip != null,"All-broken load settled");
+            Until(()=>Named<Border>("TrackRow1").ToolTip != null,"All-broken load settled");
             Check(!Named<Button>("Export").IsEnabled && !Named<Slider>("Duration").IsEnabled,"Block broken export");
         }
     }
