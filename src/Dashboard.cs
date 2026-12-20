@@ -167,8 +167,14 @@ namespace JohnBeClippin
             var library = Panel("Library");
             library.Children.Clear();
             Clip[] entries;
-            try { entries = Clip.Recent(settings.Folder); }
+            ClipLibrary index = null;
+            try
+            {
+                index = new ClipLibrary(settings.Folder);
+                entries = index.Recent();
+            }
             catch (Exception e) { Toast(e.Message); entries = new Clip[0]; }
+            if (previousClip != null) UpdateNavigation(index);
             if (entries.Length == 0)
             {
                 var empty = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -214,12 +220,7 @@ namespace JohnBeClippin
                 DockPanel.SetDock(play,Dock.Left);
                 row.Children.Add(play);
                 var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                var when = clip.Title.Substring(5);
-                DateTime time;
-                if (DateTime.TryParseExact(when,"yyyy-MM-dd  HH-mm-ss.fff",System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out time))
-                    when = (time.Date == DateTime.Today ? "Today" : time.ToString("MMM d")) + "  ·  " + time.ToString("h:mm:ss tt");
-                var title = Text(when);
+                var title = Text(clip.DisplayTime());
                 title.FontWeight = FontWeights.SemiBold;
                 lines.Children.Add(title);
                 var names = Text(String.Join("  ·  ", clip.Tracks.Select(Clip.FileName)

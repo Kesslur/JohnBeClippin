@@ -757,9 +757,12 @@ internal static class UiProbe
             Until(() => ((TextBlock)window.FindName("Message")).Text.Contains("unavailable"), "Broken file reports a useful message");
             Check(!((Button)editor.FindName("Export")).IsEnabled, "Broken source disables export");
 
+            shell.OpenClip(clip.Folder);
+            var previous = (Button)editor.FindName("EditorPrevious");
+            Check(!previous.IsEnabled,"Single recording has no previous clip");
             shell.SetTone("Off");
             shell.Save();
-            Until(() => Clip.Recent(folder).Length == 2, "Muted clip saved successfully");
+            Until(() => previous.IsEnabled && Clip.Recent(folder).Length == 2, "Newer save enables Previous");
             Check(sounds == 3, "Muted saves stay silent");
             var silent = shell.Audio.Mic = new Channel(-1,"Microphone",null,15,() => false) { Ready = true };
             silent.ObserveGate(true,History.Now-441);
@@ -767,7 +770,17 @@ internal static class UiProbe
             shell.Save();
             Until(() => Clip.Recent(folder).Length == 3 &&
                 ((TextBlock)window.FindName("Message")).Text.Contains("mic was silent"),"Warn if the key was held with no signal");
-            var silentClip = Clip.Recent(folder).First();
+            var ordered = Clip.Recent(folder);
+            previous.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => ((Wave)editor.FindName("Wave0")).HasPeaks,"Navigate to middle clip");
+            var stamp = (TextBlock)editor.FindName("EditorStamp");
+            var next = (Button)editor.FindName("EditorNext");
+            Check((string)stamp.ToolTip == ordered[1].Folder && next.IsEnabled &&
+                ((Button)editor.FindName("EditorPrevious")).IsEnabled,"Both directions on middle recording");
+            Snap(window,"navigation");
+            Check(next.TranslatePoint(new Point(next.ActualWidth,0),editor).X+10 <
+                ((FrameworkElement)stamp.Parent).TranslatePoint(new Point(0,0),editor).X,"Navigation clears editor title");
+            var silentClip = ordered.First();
             Check(silentClip.MicStatus == MicIssue.HeldSilent,"Silent hold reason survives a library refresh");
             shell.Edit(silentClip);
             Check(editor.Children.OfType<TextBlock>().Any(t => t.Text == silentClip.MicNotice),

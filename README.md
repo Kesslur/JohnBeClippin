@@ -23,6 +23,14 @@ The recorder and editor below show generated test audio. The mic starts off on a
 
 ![JohnBeClippin showing two app channels and the push-to-talk setting](docs/home.png)
 
+## Browse clips in the editor
+
+Open **Trim & export** on a recording. **Next** opens the next older clip in the same order as Recent clips. **Previous** opens the next newer one. The timestamp beneath the editor title identifies the current recording. You can continue past the 40 clips shown on the home screen.
+
+Switching clips stops playback and starts a fresh edit. Export any cut you want to keep before switching. Standalone imports and recordings outside your clips folder open without library navigation.
+
+![Previous and Next beside All clips and the current timestamp beneath the editor title](docs/navigation.png)
+
 ## Listen to a clip
 
 The play button beside a recent clip plays the full recording and shows progress below its name. Open **Trim & export** to listen to individual tracks.
@@ -80,7 +88,9 @@ The confirmation plays after a recording is saved, including when you use the ho
 
 ## Delete a clip
 
-In the editor, click **Delete** beside **Show files**. From Recent clips, use the red trash can beside **Trim & export**. Check the timestamp and file counts, then select **Delete clip** to move the entire recording to the Recycle Bin and return to the clip list.
+In the editor, click **Delete** beside **Show files**. From Recent clips, use the red trash can beside **Trim & export**. Check the timestamp and file counts, then select **Delete clip** to move the entire recording to the Recycle Bin.
+
+Deleting in the editor opens the next older recording automatically. If you delete the oldest clip, the editor opens the nearest newer one. Deleting the last clip returns you to **All clips**. Deleting from the list keeps you on the list.
 
 Opening the confirmation stops playback. **Cancel** or **Esc** keeps your selection, track choices and volume levels. The editor offers deletion only for recordings in the active clips folder. Standalone imports and recordings opened from other folders stay protected.
 
@@ -150,4 +160,4 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 
 **-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
-**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, independent stereo track balances, 16 boosted tracks at once, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.
+**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, navigation across 42 clips and automatic selection after deletion, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, independent stereo track balances, 16 boosted tracks at once, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

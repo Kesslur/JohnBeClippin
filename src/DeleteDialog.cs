@@ -61,13 +61,14 @@ namespace JohnBeClippin
                 Toast("An export is in progress. Try again after it finishes.");
                 return;
             }
+            var editor = editing;
+            bool moved = false;
             work++;
             deleting = true;
             Btn("ConfirmDelete").Content = "Deleting…";
             Btn("CancelDelete").IsEnabled = Btn("ConfirmDelete").IsEnabled = false;
             try
             {
-                var editor = editing;
                 string root = settings.Folder;
                 var recycle = Recycle;
                 // StopPreview signals cancellation. The playback worker closes
@@ -89,8 +90,7 @@ namespace JohnBeClippin
                 worker.SetApartmentState(ApartmentState.STA);
                 worker.Start();
                 await done.Task;
-                if (editor != null && editor == editing) Home();
-                Toast("Clip moved to the Recycle Bin.");
+                moved = true;
             }
             catch (Exception e) { Toast(e.Message); }
             finally
@@ -99,8 +99,16 @@ namespace JohnBeClippin
                 Btn("ConfirmDelete").Content = "Delete clip";
                 Btn("CancelDelete").IsEnabled = Btn("ConfirmDelete").IsEnabled = true;
                 DismissDelete();
-                Reload();
-                Finished();
+                try
+                {
+                    Reload();
+                    if (moved && !quitAfterWrite)
+                    {
+                        if (editor != null && editor == editing) AdvanceAfterDelete();
+                        Toast("Clip moved to the Recycle Bin.");
+                    }
+                }
+                finally { Finished(); }
             }
         }
     }

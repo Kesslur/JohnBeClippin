@@ -99,17 +99,68 @@ namespace JohnBeClippin
 
         public static Clip[] Recent(string folder)
         {
-            if (!Directory.Exists(folder)) return new Clip[0];
-            var clips = new List<Clip>();
-            foreach (string dir in Directory.EnumerateDirectories(folder, "Clip *")
-                .OrderByDescending(s => s,StringComparer.Ordinal))
+            return new ClipLibrary(folder).Recent();
+        }
+
+        internal bool InLibrary(string root)
+        {
+            if (Imported || String.IsNullOrEmpty(Folder) || String.IsNullOrEmpty(root)) return false;
+            var dir = new DirectoryInfo(Folder);
+            return dir.Name.StartsWith("Clip ",StringComparison.OrdinalIgnoreCase) && dir.Parent != null &&
+                String.Equals(dir.Parent.FullName.TrimEnd('\\'),Path.GetFullPath(root).TrimEnd('\\'),
+                    StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal string DisplayTime(bool precise = false)
+        {
+            var name = Path.GetFileName(Folder.TrimEnd('\\','/')).Substring(5);
+            DateTime time;
+            if (!DateTime.TryParseExact(name,"yyyy-MM-dd  HH-mm-ss.fff",CultureInfo.InvariantCulture,
+                DateTimeStyles.None,out time)) return name;
+            return (time.Date == DateTime.Today ? "Today" : time.ToString("MMM d")) +
+                "  ·  " + time.ToString(precise ? "h:mm:ss.fff tt" : "h:mm:ss tt");
+        }
+    }
+
+    // Keep only sorted folder names. The dashboard loads 40 rows and the
+    // editor looks up adjacent recordings without opening their audio.
+    internal sealed class ClipLibrary
+    {
+        readonly string root;
+        readonly string[] folders;
+
+        internal ClipLibrary(string root)
+        {
+            this.root = root;
+            folders = Directory.Exists(root) ? Directory.GetDirectories(root,"Clip *") : new string[0];
+            Array.Sort(folders,StringComparer.OrdinalIgnoreCase);
+        }
+
+        IEnumerable<Clip> From(int index, int step)
+        {
+            for (int i = index; i >= 0 && i < folders.Length; i += step)
             {
-                try { var clip = Load(dir); if (clip != null) clips.Add(clip); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-                if (clips.Count == 40) break;
+                Clip clip;
+                try { clip = Clip.Load(folders[i]); }
+                catch (IOException) { continue; }
+                catch (UnauthorizedAccessException) { continue; }
+                if (clip != null) yield return clip;
             }
-            return clips.ToArray();
+        }
+
+        internal Clip[] Recent()
+        {
+            return From(folders.Length-1,-1).Take(40).ToArray();
+        }
+
+        internal Clip Adjacent(Clip clip, bool older)
+        {
+            string key = Path.Combine(root,Path.GetFileName(clip.Folder.TrimEnd('\\','/')));
+            int i = Array.BinarySearch(folders,key,StringComparer.OrdinalIgnoreCase);
+            // After deletion the insertion point still separates older clips
+            // from newer ones, even if another recording arrived during confirmation.
+            int start = i < 0 ? ~i - (older ? 1 : 0) : i + (older ? -1 : 1);
+            return From(start,older ? -1 : 1).FirstOrDefault();
         }
     }
 

@@ -65,6 +65,8 @@ namespace JohnBeClippin
             detail = null;
             detailTime = null;
             editing = null;
+            previousClip = nextClip = null;
+            editorLibrary = null;
             frames = 0;
             var root = Panel("Editor");
             root.Children.Clear();
@@ -80,7 +82,7 @@ namespace JohnBeClippin
             Render();
         }
 
-        internal void Edit(Clip clip)
+        internal void Edit(Clip clip, ClipLibrary library = null)
         {
             ClearEditor();
             editing = clip;
@@ -105,13 +107,24 @@ namespace JohnBeClippin
             var header = new Grid { Margin = new Thickness(0,2,0,14) };
             var back = Button("‹   All clips",Home,"Quiet");
             root.RegisterName("EditorBack",back);
-            back.HorizontalAlignment = HorizontalAlignment.Left;
-            header.Children.Add(back);
+            back.Padding = new Thickness(4,4,5,4);
+            var navigation = new StackPanel { Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            navigation.Children.Add(back);
+            header.Children.Add(navigation);
+            var headingText = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, MaxWidth = 186 };
+            var title = Text("Soundboard editor");
+            title.Style = Style("Heading");
+            title.HorizontalAlignment = HorizontalAlignment.Center;
+            headingText.Children.Add(title);
+            header.Children.Add(headingText);
             var folder = Button(clip.Imported && files.Length == 1 ? "Show file" : "Show files",
                 () => Browse(clip.Imported && files.Length == 1 ? files[0] : clip.Folder),"Quiet");
             var actions = new StackPanel { Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right };
             actions.Children.Add(folder);
+            if (clip.InLibrary(settings.Folder)) BuildNavigation(root,navigation,headingText,library);
             if (ClipRemoval.CanOffer(clip,settings.Folder))
             {
                 var remove = Button("Delete", () => AskDelete(clip),"Quiet");
@@ -128,10 +141,6 @@ namespace JohnBeClippin
                 actions.Children.Add(remove);
             }
             header.Children.Add(actions);
-            var title = Text("Soundboard editor");
-            title.Style = Style("Heading");
-            title.HorizontalAlignment = HorizontalAlignment.Center;
-            header.Children.Add(title);
             root.Children.Add(header);
             if (clip.Imported)
             {

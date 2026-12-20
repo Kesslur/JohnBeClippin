@@ -81,16 +81,22 @@ internal static class LibraryStress
         var track = Path.Combine(clip,"Tracks","PC audio.wav");
         shell.OpenClip(neighbor);
         Check(editor.FindName("EditorDelete")==null,"No deletion outside the clips folder");
+        Check(editor.FindName("EditorPrevious")==null && editor.FindName("EditorNext")==null,
+            "Recordings outside this library do not navigate it");
         var imported = Path.Combine(root,"Import.wav");
         File.Copy(track,imported);
         shell.OpenClip(imported);
         Check(editor.FindName("EditorDelete")==null,"No deletion for imported audio");
+        Check(editor.FindName("EditorPrevious")==null && editor.FindName("EditorNext")==null,
+            "No library navigation on standalone imports");
 
         shell.OpenClip(track);
         var wave = (Wave)editor.FindName("Wave0");
         var gain = (Slider)editor.FindName("TrackGain0");
         var remove = (Button)editor.FindName("EditorDelete");
         Until(()=>wave.HasPeaks && remove != null && remove.IsEnabled,"Open native clip for deletion");
+        Check(!((Button)editor.FindName("EditorPrevious")).IsEnabled &&
+            !((Button)editor.FindName("EditorNext")).IsEnabled,"No neighbors for a single clip");
         wave.Start = History.Rate/4;
         wave.End = History.Rate;
         wave.Edited();
@@ -135,6 +141,77 @@ internal static class LibraryStress
             "Double confirmation recycles exactly one clip after playback releases its files");
         Check(editor.Visibility==Visibility.Collapsed && ((StackPanel)window.FindName("Home")).Visibility==Visibility.Visible &&
             Trash().Length==0 && Directory.Exists(neighbor) && File.Exists(imported),"Return to the refreshed library");
+    }
+
+    static void Navigate(string temp)
+    {
+        string root = Directory.CreateDirectory(Path.Combine(temp,"Navigation")).FullName;
+        string bin = Directory.CreateDirectory(Path.Combine(temp,"NavigationBin")).FullName;
+        var clips = Enumerable.Range(100,42).Select(i=>Make(root,i,4410)).ToArray();
+        // This incomplete folder sorts between clips 0 and 1.
+        Directory.CreateDirectory(clips[0]+" (2)");
+        var shell = new Shell(new Settings { Folder=root },true);
+        shell.Recycle = path => { throw new IOException("Simulated unavailable bin"); };
+        window = shell.Window;
+        var editor = (StackPanel)window.FindName("Editor");
+        Func<string,Button> button = id => (Button)editor.FindName("Editor"+id);
+        Func<int,bool> at = i => editor.Visibility==Visibility.Visible &&
+            (string)((TextBlock)editor.FindName("EditorStamp")).ToolTip == clips[i];
+        Action<int> loaded = i => Until(()=>at(i) && ((Wave)editor.FindName("Wave0")).HasPeaks,
+            "Expected editor for "+clips[i]);
+
+        shell.OpenClip(clips[41]);
+        Check(Trash().Length==40 && !button("Previous").IsEnabled,"Newest recording has no previous clip");
+        var stale = button("Next");
+        // Queue switches faster than the decoder can complete, even beyond Recent clips.
+        for (int i=40; i>=0; i--)
+        {
+            Check(button("Next").IsEnabled,"Next available before oldest");
+            Click(button("Next"));
+            Check(at(i),"Next uses newest-first order and skips missing Tracks");
+        }
+        Click(stale);
+        loaded(0);
+        Check(!button("Next").IsEnabled && button("Previous").IsEnabled,"Oldest recording after stale click");
+        Click(button("Previous"));
+        loaded(1);
+        var gain = (Slider)editor.FindName("TrackGain0");
+        gain.Value = -7;
+        Click(button("Delete"));
+        Check(Open,"Confirm deletion with both neighbors available");
+        Click("CancelDelete");
+        Check(at(1) && editor.FindName("TrackGain0")==gain && gain.Value==-7,"Cancel does not advance");
+        Click(button("Delete")); Click("ConfirmDelete"); Wait();
+        Check(at(1) && File.Exists(Path.Combine(clips[1],"PC audio.mp3")) &&
+            editor.FindName("TrackGain0")==gain && gain.Value==-7,"Recycle failure does not advance");
+
+        shell.Recycle = path =>
+        {
+            if (!clips.Contains(path)) throw new IOException("Unexpected recycle target");
+            Directory.Move(path,Path.Combine(bin,Path.GetFileName(path)));
+        };
+        Click(button("Delete"));
+        // Saving while the dialog is visible must not shift the delete target.
+        var newest = Make(root,142,4410);
+        Click("ConfirmDelete"); Wait();
+        loaded(0);
+        Check(!Directory.Exists(clips[1]) && !button("Next").IsEnabled &&
+            ((Slider)editor.FindName("TrackGain0")).Value==0,"Delete opens the next older clip with fresh controls");
+        Click(button("Delete")); Click("ConfirmDelete"); Wait();
+        loaded(2);
+        Check(!Directory.Exists(clips[0]) && !button("Next").IsEnabled,
+            "Deleting oldest falls back to the nearest surviving newer clip");
+        for (int i=3; i<clips.Length; i++)
+        {
+            Click(button("Previous"));
+            Check(at(i),"Previous moves toward newer clips");
+        }
+        loaded(41);
+        Check(button("Previous").IsEnabled,"A new recording appears after the library refresh");
+        Directory.Move(newest,Path.Combine(bin,Path.GetFileName(newest)));
+        Click(button("Previous"));
+        Check(at(41) && !button("Previous").IsEnabled,"A missing target leaves the current editor intact");
+        window.Close();
     }
 
     static void Exercise(string temp)
@@ -204,6 +281,8 @@ internal static class LibraryStress
             Click("ConfirmDelete");
             Wait();
             Check(moves == 49-i && !Directory.Exists(clips[i]),"Repeated click moves selected folder once");
+            Check(((StackPanel)window.FindName("Home")).Visibility==Visibility.Visible,
+                "Deleting from Recent clips stays on the list");
             string saved = Path.Combine(bin,Path.GetFileName(clips[i]));
             Check(Directory.GetFiles(saved,"*",SearchOption.AllDirectories).Length == 5,"Keep originals and cuts together");
             Check(Clips.ReadWave(Path.Combine(saved,"Tracks","PC audio.wav"))[0] == 1000+i,"Correct WAV moved");
@@ -224,8 +303,9 @@ internal static class LibraryStress
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             Exercise(temp);
+            Navigate(temp);
             app.Shutdown();
-            Console.WriteLine("{0} library and editor checks passed, including delayed Preview cleanup and simulated recycling.",checks);
+            Console.WriteLine("{0} library and editor checks passed, including archive navigation, delayed Preview cleanup and simulated recycling.",checks);
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
