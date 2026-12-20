@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Input;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal sealed class Wave : FrameworkElement
     {
@@ -19,13 +19,18 @@ namespace JohnClipper
         static readonly Brush Dim = ColorOf(81,79,103);
         static readonly Brush Dark = ColorOf(56,57,69);
         static readonly Brush Green = ColorOf(109,223,186);
-        static readonly Brush Selection = ColorOf(56,46,84);
-        readonly int[] peaks = new int[119];
-        readonly int[] last = new int[119];
+        readonly int[] peaks = new int[TrackOverview.Bars];
+        readonly int[] last = new int[TrackOverview.Bars];
         readonly int[] read = new int[1];
         double fill, level;
         int frames, anchor, originStart, originEnd, drag;
+        double downX;
+        bool chooseOnly;
         public int Start, End;
+        public bool IsSelected;
+        public bool HasPeaks { get { return frames > 0; } }
+        public Brush Tint = Purple;
+        public Action Chosen;
         public Action Edited;
 
         public void Live(Recorder recorder, long now)
@@ -51,17 +56,12 @@ namespace JohnClipper
             if (level != next) { level = next; InvalidateVisual(); }
         }
 
-        public void Load(short[] data)
+        public void Load(TrackOverview track)
         {
-            Array.Clear(peaks, 0, peaks.Length);
-            frames = data.Length / 2;
-            for (int i = 0; i < data.Length; i++)
-            {
-                int k = (int)((long)i * peaks.Length / data.Length);
-                peaks[k] = Math.Max(peaks[k], Math.Abs((int)data[i]));
-            }
-            Start = Clips.AutoStart(data);
-            End = Math.Min(frames, Start + Clips.Limit);
+            Array.Copy(track.Peaks, peaks, peaks.Length);
+            frames = track.Frames;
+            Start = track.SuggestedStart;
+            End = Math.Min(track.Frames, Start + Clips.Limit);
             Cursor = Cursors.Hand;
             InvalidateVisual();
         }
@@ -84,21 +84,32 @@ namespace JohnClipper
             double right = editor ? w * End / frames : w;
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0,0,w,h));
             if (editor)
-                dc.DrawRoundedRectangle(Selection,null,new Rect(left,0,right-left,h),5,5);
+            {
+                dc.PushOpacity(IsSelected ? .25 : .12);
+                dc.DrawRectangle(Tint,null,new Rect(left,0,right-left,h));
+                dc.Pop();
+                for (int j=1; j<4; j++)
+                    dc.DrawRectangle(Dark,null,new Rect(Math.Round(w*j/4),0,1,h));
+            }
             double dx = w / peaks.Length;
             for (int i = 0; i < peaks.Length; i++)
             {
                 double x = (i+.5)*dx;
                 double a = Math.Pow(peaks[i] / 32768.0, .52);
-                double height = Math.Max(3, (h-8)*a);
-                var color = x >= left && x <= right ? (editor ? Pale : Purple) : Dim;
-                dc.DrawRoundedRectangle(color, null, new Rect(x-1.5,(h-height)*.5,3,height),1.5,1.5);
+                double height = Math.Max(editor ? 2 : 3, (h-6)*a);
+                bool inside = x >= left && x <= right;
+                var color = editor ? Tint : inside ? Purple : Dim;
+                double width = editor ? Math.Max(1,dx-.95) : 3;
+                if (editor && !inside) dc.PushOpacity(IsSelected ? .67 : .46);
+                dc.DrawRoundedRectangle(color, null, new Rect(x-width/2,(h-height)*.5,width,height),width/2,width/2);
+                if (editor && !inside) dc.Pop();
             }
             if (editor)
                 foreach (var x in new[] { Math.Max(2,left), Math.Min(w-2,right) })
                 {
-                    dc.DrawRoundedRectangle(Purple, null, new Rect(x-1,0,2,h),1,1);
-                    dc.DrawRoundedRectangle(Pale,null,new Rect(x-3,h/2-13,6,26),3,3);
+                    dc.DrawRectangle(IsSelected ? Brushes.White : Tint,null,new Rect(x-.75,0,1.5,h));
+                    if (IsSelected)
+                        dc.DrawRoundedRectangle(Brushes.White,null,new Rect(x-2.5,h/2-9,5,18),2,2);
                 }
         }
 
@@ -110,11 +121,14 @@ namespace JohnClipper
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             if (frames <= 0) return;
+            chooseOnly = !IsSelected;
+            if (Chosen != null) Chosen();
             CaptureMouse();
+            downX = e.GetPosition(this).X;
             anchor = Position(e);
             originStart = Start;
             originEnd = End;
-            double hit = 9 * frames / ActualWidth;
+            double hit = 7 * frames / ActualWidth;
             if (Math.Min(Math.Abs(anchor - Start), Math.Abs(anchor - End)) <= hit)
                 drag = Math.Abs(anchor - Start) < Math.Abs(anchor - End) ? 1 : 2;
             else
@@ -123,7 +137,8 @@ namespace JohnClipper
                 if (anchor < Start || anchor > End)
                     anchor = (Start + End) / 2;
             }
-            Move(Position(e));
+            if (!chooseOnly && drag == 3) Move(Position(e));
+            e.Handled = true;
         }
 
         void Move(int pos)
@@ -153,8 +168,13 @@ namespace JohnClipper
         {
             if (frames <= 0) return;
             int pos = Position(e);
-            if (IsMouseCaptured) Move(pos);
-            else Cursor = Math.Min(Math.Abs(pos - Start), Math.Abs(pos - End)) * ActualWidth / frames <= 9 ?
+            if (IsMouseCaptured)
+            {
+                if (chooseOnly && Math.Abs(e.GetPosition(this).X-downX) < SystemParameters.MinimumHorizontalDragDistance) return;
+                chooseOnly = false;
+                Move(pos);
+            }
+            else Cursor = Math.Min(Math.Abs(pos - Start), Math.Abs(pos - End)) * ActualWidth / frames <= 7 ?
                 Cursors.SizeWE : Cursors.Hand;
         }
 

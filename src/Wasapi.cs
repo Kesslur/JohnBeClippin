@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     // Public for the COM callable wrapper. Activation completes on a Windows MTA
     // thread. Only signal here; the capture thread owns and releases the client.

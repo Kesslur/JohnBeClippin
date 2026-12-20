@@ -1,12 +1,11 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Xml;
 using System.Xml.Serialization;
 using System.Windows.Input;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     public sealed class Settings
     {
@@ -15,40 +14,95 @@ namespace JohnClipper
         public int TalkKey = 0x56; // V
         public int Mode;
         public bool Separate = true;
+        public bool StartWithWindows = true;
+        public bool Paused;
         public string Device;
-        public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "JohnClipper");
-
-        static string FilePath
-        {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JohnClipper", "Settings.xml"); }
-        }
+        public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "JohnBeClippin");
+        internal string StoragePath;
+        internal string Warning;
+        internal const string PreviousName = "JohnClipper";
 
         public static Settings Load()
         {
+            return Load(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
+        }
+
+        static int Number(XmlElement root, string name, int fallback)
+        {
+            int value;
+            return root[name] != null && Int32.TryParse(root[name].InnerText, out value) ? value : fallback;
+        }
+
+        static bool Flag(XmlElement root, string name, bool fallback)
+        {
+            bool value;
+            return root[name] != null && Boolean.TryParse(root[name].InnerText, out value) ? value : fallback;
+        }
+
+        internal static Settings Load(string local, string music)
+        {
+            string path = Path.Combine(local, "JohnBeClippin", "Settings.xml");
+            string legacy = Path.Combine(local, PreviousName, "Settings.xml");
+            string oldClips = Path.Combine(music, PreviousName);
+            var s = new Settings { StoragePath = path, Folder = Path.Combine(music, "JohnBeClippin") };
+            bool migrating = !File.Exists(path);
+            if (migrating && Directory.Exists(oldClips)) s.Folder = oldClips;
+            string source = migrating ? legacy : path;
+            if (File.Exists(source))
             try
             {
-                using (var file = XmlReader.Create(FilePath, new XmlReaderSettings { XmlResolver = null, DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = 32768 }))
-                {
-                    var s = (Settings)new XmlSerializer(typeof(Settings)).Deserialize(file);
-                    if (s.Seconds < 1 || s.Seconds > 120 || s.Mode < 0 || s.Mode > 2 ||
-                        !Shortcuts.Valid(s.Hotkey, false) || !Shortcuts.Valid(s.TalkKey, true) ||
-                        s.Hotkey == s.TalkKey || String.IsNullOrWhiteSpace(s.Folder) || !Path.IsPathRooted(s.Folder))
-                        return new Settings();
-                    if (String.IsNullOrEmpty(s.Device)) s.Device = null;
-                    return s;
-                }
+                var doc = new XmlDocument { XmlResolver = null };
+                using (var file = XmlReader.Create(source, new XmlReaderSettings { XmlResolver = null,
+                        DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = 32768 }))
+                    doc.Load(file);
+                XmlElement root = doc.DocumentElement;
+                if (root == null || root.Name != "Settings") throw new InvalidDataException("Invalid settings file.");
+                int seconds = Number(root,"Seconds",15);
+                int mode = Number(root,"Mode",0);
+                int key = Number(root,"Hotkey",s.Hotkey);
+                int talk = Number(root,"TalkKey",s.TalkKey);
+                if (seconds >= 1 && seconds <= 120) s.Seconds = seconds;
+                if (mode >= 0 && mode <= 2) s.Mode = mode;
+                if (Shortcuts.Valid(key,false)) s.Hotkey = key;
+                if (Shortcuts.Valid(talk,true) && talk != s.Hotkey) s.TalkKey = talk;
+                if (s.TalkKey == s.Hotkey) s.TalkKey = 0x42;
+                s.Separate = Flag(root,"Separate",true);
+                s.StartWithWindows = Flag(root,"StartWithWindows",true);
+                s.Paused = Flag(root,"Paused",false);
+                if (root["Device"] != null && !String.IsNullOrWhiteSpace(root["Device"].InnerText))
+                    s.Device = root["Device"].InnerText;
+                if (root["Folder"] != null && Path.IsPathRooted(root["Folder"].InnerText))
+                    s.Folder = root["Folder"].InnerText;
             }
-            catch (Exception) { return new Settings(); }
+            catch (Exception e)
+            {
+                s.Warning = "Could not read all settings. " + e.Message;
+                return s;
+            }
+            if (migrating)
+            {
+                try { s.Save(); }
+                catch (Exception e) { s.Warning = "Could not save settings. " + e.Message; }
+            }
+            return s;
         }
 
         public void Save()
         {
-            string path = FilePath;
+            string path = StoragePath;
+            // A live hardware probe creates an in-memory profile with no storage.
+            if (path == null) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string tmp = path + ".new";
-            using (var file = File.Create(tmp)) new XmlSerializer(typeof(Settings)).Serialize(file, this);
-            if (File.Exists(path)) File.Replace(tmp, path, null);
-            else File.Move(tmp, path);
+            string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var file = File.Create(tmp)) new XmlSerializer(typeof(Settings)).Serialize(file, this);
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+                Warning = null;
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
         }
     }
 

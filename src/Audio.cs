@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     // Align all streams on the same performance-counter clock. Silence need not
     // arrive in packets, so a missing or expired page reads as zero.

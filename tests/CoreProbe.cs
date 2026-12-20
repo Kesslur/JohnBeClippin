@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using JohnClipper;
+using JohnBeClippin;
 
 // No device access. Drive the actual replay buffer with synthetic QPC packets.
 internal static class CoreProbe

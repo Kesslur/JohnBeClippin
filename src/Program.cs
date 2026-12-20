@@ -2,39 +2,57 @@ using System;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
 
-[assembly: AssemblyTitle("JohnClipper")]
-[assembly: AssemblyProduct("JohnClipper")]
+[assembly: AssemblyTitle("JohnBeClippin")]
+[assembly: AssemblyProduct("JohnBeClippin")]
 [assembly: AssemblyDescription("Audio replay and Discord Soundboard clips")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal static class Program
     {
         [STAThread]
-        public static int Main()
+        public static int Main(string[] args)
         {
+            bool signIn = Array.IndexOf(args, "--background") >= 0;
+            bool tray = signIn || Array.IndexOf(args,"--tray") >= 0;
             bool first;
-            using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\JohnClipper.Show.1", out first))
+            using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\JohnBeClippin.Show.1", out first))
             {
-                if (!first) { show.Set(); return 0; }
+                if (!first) { if (!tray) show.Set(); return 0; }
                 try
                 {
                     // A small 2-D level display doesn't need its own GPU context.
                     System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-                    var shell = new Shell(Settings.Load(), false);
+                    var options = Settings.Load();
+                    if (signIn && !options.StartWithWindows) return 0;
+                    if (!signIn && options.Warning == null)
+                    {
+                        try { Startup.SetEnabled(options.StartWithWindows); }
+                        catch (Exception e) { options.Warning = "Could not configure startup. " + e.Message; }
+                    }
+                    var shell = new Shell(options, false);
+                    app.MainWindow = shell.Window;
                     var hook = ThreadPool.RegisterWaitForSingleObject(show, delegate {
                         if (!app.Dispatcher.HasShutdownStarted)
                             app.Dispatcher.BeginInvoke(new Action(shell.Restore));
                     }, null, Timeout.Infinite, false);
-                    try { return app.Run(shell.Window); }
+                    try
+                    {
+                        if (!tray) return app.Run(shell.Window);
+                        // Create the tray, capture streams and WM_HOTKEY target
+                        // without showing the window or stealing focus at sign-in.
+                        new WindowInteropHelper(shell.Window).EnsureHandle();
+                        return app.Run();
+                    }
                     finally { hook.Unregister(null); }
                 }
                 catch (Exception e)
                 {
-                    MessageBox.Show(e.GetBaseException().Message, "JohnClipper", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(e.GetBaseException().Message, "JohnBeClippin", MessageBoxButton.OK, MessageBoxImage.Error);
                     return 1;
                 }
             }

@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Media;
 using System.Threading;
-using JohnClipper;
+using JohnBeClippin;
 
 internal static class DevicesProbe
 {
@@ -21,7 +21,7 @@ internal static class DevicesProbe
             processes[pid] = new Devices.ProcessInfo { Id = pid, Parent = parent, Image = image, Started = pid };
         };
         add(1, 0, "explorer");
-        add(2, 1, "JohnClipper");
+        add(2, 1, "JohnBeClippin");
         add(3, 1, "Discord");
         add(4, 3, "discord");
         add(5, 4, "Discord");

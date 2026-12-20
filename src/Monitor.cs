@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Threading;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal sealed class Discovery : IDisposable
     {

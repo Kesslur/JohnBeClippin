@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using JohnClipper;
+using JohnBeClippin;
 
 // Standalone encoder check. Compile with src/Mp3.cs and run on Windows x64.
 internal static class Mp3Probe

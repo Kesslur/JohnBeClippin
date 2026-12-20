@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Path build -Force | Out-Null
 
 # The same vector mark as the header, in the sizes Explorer and the tray need.
 Add-Type -AssemblyName System.Drawing
-$ico = [System.IO.BinaryWriter]::new([System.IO.File]::Create((Join-Path $PSScriptRoot 'build\JohnClipper.ico')))
+$ico = [System.IO.BinaryWriter]::new([System.IO.File]::Create((Join-Path $PSScriptRoot 'build\JohnBeClippin.ico')))
 $sizes = @(16,20,24,32,40,48,64,128,256)
 try {
     $ico.Write([uint16]0)
@@ -52,15 +52,15 @@ try {
 } finally { $ico.Dispose() }
 
 $refs = @('System.dll','System.Core.dll','System.Xml.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll') | ForEach-Object { "/reference:$fx\$_" }
-$flags = @('/nologo','/optimize+','/unsafe','/platform:x64','/codepage:65001','/warn:4','/win32manifest:src\app.manifest','/win32icon:build\JohnClipper.ico','/resource:src\Main.xaml,Main.xaml')
-& $csc @flags @refs /target:winexe /out:JohnClipper.exe src\*.cs
-if ($LASTEXITCODE) { throw 'JohnClipper compilation failed' }
-Get-Item JohnClipper.exe | Select-Object FullName,Length
+$flags = @('/nologo','/optimize+','/unsafe','/platform:x64','/codepage:65001','/warn:4','/win32manifest:src\app.manifest','/win32icon:build\JohnBeClippin.ico','/resource:src\Main.xaml,Main.xaml')
+& $csc @flags @refs /target:winexe /out:JohnBeClippin.exe src\*.cs
+if ($LASTEXITCODE) { throw 'JohnBeClippin compilation failed' }
+Get-Item JohnBeClippin.exe | Select-Object FullName,Length
 $probes = @()
 if ($Test) { $probes += @('CoreProbe','Mp3Probe','UiProbe') }
 if ($Hardware) { $probes += @('DesktopProbe','DevicesProbe','WasapiProbe','DiscoveryProbe') }
 foreach ($probe in $probes) {
-    $entry = if ($probe -in @('WasapiProbe','DiscoveryProbe')) { "JohnClipper.$probe" } else { $probe }
+    $entry = if ($probe -in @('WasapiProbe','DiscoveryProbe')) { "JohnBeClippin.$probe" } else { $probe }
     & $csc @flags @refs /target:exe "/out:build\$probe.exe" "/main:$entry" src\*.cs "tests\$probe.cs"
     if ($LASTEXITCODE) { throw "Could not compile $probe" }
     & ".\build\$probe.exe"

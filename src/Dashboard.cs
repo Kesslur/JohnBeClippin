@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal sealed partial class Shell
     {
@@ -30,11 +30,18 @@ namespace JohnClipper
         void Sync()
         {
             Btn("Folder").ToolTip = settings.Folder;
+            Label("SavePath").Text = settings.Folder;
+            Label("SavePath").ToolTip = settings.Folder;
+            Label("StartupState").Text = settings.StartWithWindows ? "On" : "Off";
+            Box("StartupSwitch").Background = settings.StartWithWindows ? Color("Accent") : Color("Muted");
+            Find<FrameworkElement>("StartupKnob").HorizontalAlignment = settings.StartWithWindows ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            Label("OptionsStatus").Text = settingsError ?? "Changes are saved automatically.";
+            Label("OptionsStatus").Foreground = settingsError == null ? Color("Muted") : Brushes.Orange;
             var seconds = Find<TextBox>("Seconds");
             if (!seconds.IsKeyboardFocusWithin) seconds.Text = settings.Seconds.ToString();
             Label("SaveText").Text = "Save last " + settings.Seconds + "s";
-            Btn("Minus").IsEnabled = settings.Seconds > 1;
-            Btn("Plus").IsEnabled = settings.Seconds < 120;
+            Btn("Minus").IsEnabled = settings.Seconds >= 6;
+            Btn("Plus").IsEnabled = settings.Seconds <= 115;
             Btn("Save").IsEnabled = !Audio.Paused;
             Label("PauseIcon").Text = Audio.Paused ? "\uE768" : "\uE769";
             Label("PauseText").Text = Audio.Paused ? "Resume" : "Pause";
@@ -63,7 +70,7 @@ namespace JohnClipper
                 trayPause.Text = Audio.Paused ? "Resume" : "Pause and clear buffer";
                 traySave.Text = "Save last " + settings.Seconds + "s";
                 traySave.Enabled = !Audio.Paused;
-                tray.Text = "JohnClipper  ·  " + (Audio.Paused ? "Paused" :
+                tray.Text = "JohnBeClippin  ·  " + (Audio.Paused ? "Paused" :
                     settings.Mode == 1 ? "Open mic" : settings.Mode == 2 ? "Push to talk" : "PC audio");
             }
             Render();

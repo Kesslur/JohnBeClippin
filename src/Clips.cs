@@ -6,7 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Threading;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal sealed class Clip
     {
@@ -142,8 +142,14 @@ namespace JohnClipper
             if (count <= Limit) return 0;
             for (int i = count - 1; i >= 0; i--)
                 if (Math.Abs((int)audio[i * 2]) > 32 || Math.Abs((int)audio[i * 2 + 1]) > 32)
-                    return Math.Max(0, Math.Min(count, i + Rate / 10) - Limit);
-            return count - Limit;
+                    return AutoStart(count, i);
+            return AutoStart(count, -1);
+        }
+
+        internal static int AutoStart(int count, int lastSound)
+        {
+            int end = lastSound < 0 ? count : Math.Min(count, lastSound + Rate / 10);
+            return Math.Max(0, end - Limit);
         }
 
         public static short[] Selection(short[] data, int start, int length)
@@ -210,24 +216,30 @@ namespace JohnClipper
             return stream;
         }
 
-        // The editor reads JohnClipper's own fixed-format PCM originals only.
+        // The editor reads JohnBeClippin's own fixed-format PCM originals only.
         public static short[] ReadWave(string path)
         {
             using (var f = new BinaryReader(File.OpenRead(path)))
             {
-                if (f.ReadInt32() != 0x46464952 || f.ReadInt32() != f.BaseStream.Length - 8 ||
-                    f.ReadInt32() != 0x45564157 || f.ReadInt32() != 0x20746D66 || f.ReadInt32() != 16 ||
-                    f.ReadInt16() != 1 || f.ReadInt16() != 2 || f.ReadInt32() != Rate ||
-                    f.ReadInt32() != Rate * 4 || f.ReadInt16() != 4 || f.ReadInt16() != 16 ||
-                    f.ReadInt32() != 0x61746164)
-                    throw new InvalidDataException("Expected a JohnClipper stereo WAV.");
-                int size = f.ReadInt32();
-                if (size <= 0 || size % 4 != 0 || size > 120 * Rate * 4 || size != f.BaseStream.Length - 44)
-                    throw new InvalidDataException("Invalid recording length.");
+                int size = ValidateWave(f);
                 var data = new short[size / 2];
                 Buffer.BlockCopy(f.ReadBytes(size), 0, data, 0, size);
                 return data;
             }
+        }
+
+        internal static int ValidateWave(BinaryReader f)
+        {
+            if (f.ReadInt32() != 0x46464952 || f.ReadInt32() != f.BaseStream.Length - 8 ||
+                f.ReadInt32() != 0x45564157 || f.ReadInt32() != 0x20746D66 || f.ReadInt32() != 16 ||
+                f.ReadInt16() != 1 || f.ReadInt16() != 2 || f.ReadInt32() != Rate ||
+                f.ReadInt32() != Rate * 4 || f.ReadInt16() != 4 || f.ReadInt16() != 16 ||
+                f.ReadInt32() != 0x61746164)
+                throw new InvalidDataException("Expected a JohnBeClippin stereo WAV.");
+            int size = f.ReadInt32();
+            if (size <= 0 || size % 4 != 0 || size > 120 * Rate * 4 || size != f.BaseStream.Length - 44)
+                throw new InvalidDataException("Invalid recording length.");
+            return size;
         }
     }
 }

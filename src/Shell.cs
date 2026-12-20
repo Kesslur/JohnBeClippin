@@ -15,7 +15,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal sealed partial class Shell
     {
@@ -51,6 +51,7 @@ namespace JohnClipper
         public Shell(Settings options, bool testMode)
         {
             settings = options;
+            settingsError = options.Warning;
             offline = testMode;
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 Window = (Window)XamlReader.Load(stream);
@@ -72,10 +73,16 @@ namespace JohnClipper
                 Bind(settings.Hotkey);
                 CreateTray(icon);
                 monitor = new Discovery(Window.Dispatcher, Discover);
-                Audio.Resume();
+                if (!settings.Paused) Audio.Resume();
                 monitor.Update(Audio);
                 Sync();
-                animation.Start();
+                if (hotkeyError != null || settingsError != null) Toast(hotkeyError ?? settingsError);
+            };
+            Window.IsVisibleChanged += delegate
+            {
+                if (offline) return;
+                if (Window.IsVisible) animation.Start();
+                else animation.Stop();
             };
             Window.Deactivated += delegate { CancelBinding(); };
             Window.PreviewKeyDown += KeyPressed;
@@ -83,6 +90,7 @@ namespace JohnClipper
             Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) Hide(); };
             Window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
             {
+                CommitLength();
                 if (work > 0)
                 {
                     quitAfterWrite = true;
@@ -110,6 +118,10 @@ namespace JohnClipper
             On("Pause", Toggle);
             On("Save", Save);
             On("Folder", () => Browse(settings.Folder));
+            On("Preferences", () => Options(!Find<Grid>("Options").IsVisible));
+            On("Done", () => Options(false));
+            On("Startup", ToggleStartup);
+            Box("OptionsBackground").MouseLeftButtonDown += delegate { Options(false); };
             On("Location", ChooseFolder);
             On("Hotkey", () => BeginBinding(1));
             On("Talk", () => BeginBinding(2));
@@ -123,8 +135,8 @@ namespace JohnClipper
                 if (!Audio.Separate) Audio.ClearApps();
                 Changed();
             });
-            On("Minus", () => Length(settings.Seconds - 1));
-            On("Plus", () => Length(settings.Seconds + 1));
+            On("Minus", () => Step(-5));
+            On("Plus", () => Step(5));
             var field = Find<TextBox>("Seconds");
             field.GotKeyboardFocus += delegate { field.SelectAll(); };
             field.LostKeyboardFocus += delegate { CommitLength(); };
@@ -132,6 +144,13 @@ namespace JohnClipper
             {
                 if (e.Key == Key.Enter) { CommitLength(); Btn("Save").Focus(); e.Handled = true; }
                 if (e.Key == Key.Escape) { field.Text = settings.Seconds.ToString(); Btn("Save").Focus(); e.Handled = true; }
+                if (e.Key == Key.Up || e.Key == Key.Down)
+                {
+                    CommitLength();
+                    Step(e.Key == Key.Up ? 5 : -5);
+                    field.SelectAll();
+                    e.Handled = true;
+                }
             };
             timeout.Tick += delegate { Box("Notice").Visibility = Visibility.Collapsed; timeout.Stop(); };
             Box("Notice").MouseLeftButtonDown += delegate { Box("Notice").Visibility = Visibility.Collapsed; };
@@ -143,13 +162,13 @@ namespace JohnClipper
         void CreateTray(System.Drawing.Icon icon)
         {
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("Open JohnClipper", null, delegate { Restore(); });
+            menu.Items.Add("Open JohnBeClippin", null, delegate { Restore(); });
             traySave = menu.Items.Add("Save clip", null, delegate { Save(); });
             trayPause = menu.Items.Add("Pause", null, delegate { Toggle(); });
             menu.Items.Add("Clips folder", null, delegate { Browse(settings.Folder); });
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("Exit", null, delegate { Window.Close(); });
-            tray = new Forms.NotifyIcon { Icon = icon, Text = "JohnClipper", ContextMenuStrip = menu, Visible = true };
+            tray = new Forms.NotifyIcon { Icon = icon, Text = "JohnBeClippin", ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += delegate(object sender, Forms.MouseEventArgs e) { if (e.Button == Forms.MouseButtons.Left) Restore(); };
             tray.BalloonTipClicked += delegate { Restore(); };
         }
@@ -157,7 +176,7 @@ namespace JohnClipper
         void Hide()
         {
             if (tray == null) return;
-            animation.Stop();
+            CommitLength();
             Window.Hide();
         }
 
@@ -167,7 +186,6 @@ namespace JohnClipper
             Window.WindowState = WindowState.Normal;
             Window.Show();
             Window.Activate();
-            if (!offline) animation.Start();
             Sync();
         }
 
@@ -176,7 +194,7 @@ namespace JohnClipper
             if (closing) return;
             if (!Window.IsVisible && tray != null)
             {
-                tray.ShowBalloonTip(2400, "JohnClipper", text, Forms.ToolTipIcon.Info);
+                tray.ShowBalloonTip(2400, "JohnBeClippin", text, Forms.ToolTipIcon.Info);
                 return;
             }
             Label("Message").Text = text;
@@ -187,9 +205,43 @@ namespace JohnClipper
 
         void Changed()
         {
-            try { if (!offline) settings.Save(); settingsError = null; }
+            try { settings.Save(); settingsError = null; }
             catch (Exception e) { settingsError = "Could not store your settings. " + e.Message; }
             if (monitor != null) monitor.Update(Audio);
+            Sync();
+        }
+
+        void Options(bool open)
+        {
+            Find<Grid>("Options").Visibility = Show(open);
+            Find<ScrollViewer>("Scroll").IsEnabled = !open;
+            if (open)
+            {
+                Box("Notice").Visibility = Visibility.Collapsed;
+                Btn("Startup").Focus();
+            }
+            else Btn("Preferences").Focus();
+        }
+
+        void ToggleStartup()
+        {
+            bool before = settings.StartWithWindows;
+            bool integrate = !offline && settings.StoragePath != null;
+            try
+            {
+                if (integrate) Startup.SetEnabled(!before);
+                settings.StartWithWindows = !before;
+                settings.Save();
+                settingsError = null;
+            }
+            catch (Exception e)
+            {
+                settings.StartWithWindows = before;
+                settingsError = "Could not change startup. " + e.Message;
+                if (integrate)
+                    try { Startup.SetEnabled(before); }
+                    catch (Exception) { settingsError += " Check Windows Startup Apps."; }
+            }
             Sync();
         }
 
@@ -202,6 +254,12 @@ namespace JohnClipper
                 number = settings.Seconds;
             }
             Length(number);
+        }
+
+        void Step(int by)
+        {
+            int next = settings.Seconds + by;
+            if (next >= 1 && next <= 120) Length(next);
         }
 
         void Length(int seconds)
@@ -219,8 +277,8 @@ namespace JohnClipper
             if (Audio.Paused) { if (!offline) Audio.Resume(); }
             else Audio.Pause();
             Audio.DiscoveryError = null;
-            if (monitor != null) monitor.Update(Audio);
-            Sync();
+            settings.Paused = Audio.Paused;
+            Changed();
         }
 
         void SetMic(int mode, string id)
@@ -245,11 +303,12 @@ namespace JohnClipper
 
         void ChooseFolder()
         {
-            using (var picker = new Forms.FolderBrowserDialog { Description = "Choose where JohnClipper saves clips", SelectedPath = settings.Folder })
+            using (var picker = new Forms.FolderBrowserDialog { Description = "Choose where JohnBeClippin saves clips", SelectedPath = settings.Folder })
                 if (picker.ShowDialog() == Forms.DialogResult.OK)
                 {
                     settings.Folder = picker.SelectedPath;
                     Changed();
+                    Options(false);
                     Home();
                     Reload();
                     Toast("Clips will be saved in " + settings.Folder);
@@ -320,6 +379,8 @@ namespace JohnClipper
         {
             if (binding == 0)
             {
+                if (e.Key == Key.Escape && Find<Grid>("Options").Visibility == Visibility.Visible)
+                { Options(false); e.Handled = true; return; }
                 if (e.Key == Key.Escape && Panel("Editor").Visibility == Visibility.Visible) Home();
                 return;
             }

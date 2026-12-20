@@ -6,7 +6,7 @@ using System.IO;
 using System.Media;
 using System.Threading;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal static class WasapiProbe
     {

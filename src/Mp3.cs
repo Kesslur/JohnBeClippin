@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     // Uses the Windows Media Foundation sink writer. Only started during export.
     internal static class Mp3

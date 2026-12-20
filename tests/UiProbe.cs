@@ -7,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using JohnClipper;
+using JohnBeClippin;
 
 internal static class UiProbe
 {
@@ -54,14 +54,29 @@ internal static class UiProbe
         {
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var config = new Settings { Folder = folder };
+            var config = Settings.Load(folder,folder);
+            config.Folder = folder;
             var shell = new Shell(config,true);
             var window = shell.Window;
             Snap(window,"empty");
+            Check(config.StartWithWindows,"Startup enabled by default");
+            Click(window,"Preferences");
+            ((TextBlock)window.FindName("SavePath")).Text = @"Music\JohnBeClippin";
+            Snap(window,"settings");
+            Click(window,"Startup");
+            Check(!Settings.Load(folder,folder).StartWithWindows,"Remember startup disabled");
+            Click(window,"Startup");
+            Check(Settings.Load(folder,folder).StartWithWindows,"Remember startup enabled");
+            Click(window,"Done");
             Click(window,"Plus");
-            Check(config.Seconds == 16,"Increase duration");
+            Check(config.Seconds == 20 && Settings.Load(folder,folder).Seconds == 20,"Increase duration by five");
             Click(window,"Minus");
-            Check(config.Seconds == 15,"Decrease duration");
+            Check(config.Seconds == 15,"Decrease duration by five");
+            for (int n=0;n<4;n++) Click(window,"Minus");
+            Check(config.Seconds == 5,"Last full five-second step");
+            for (int n=0;n<26;n++) Click(window,"Plus");
+            Check(config.Seconds == 120,"Upper duration limit");
+            for (int n=0;n<21;n++) Click(window,"Minus");
             Click(window,"Hotkey");
             shell.Assign(0x78);
             Check(config.Hotkey == 0x78,"Change global key");
@@ -72,28 +87,38 @@ internal static class UiProbe
             Click(window,"Talk");
             shell.Assign(5);
             Check(config.TalkKey == 5,"Bind side mouse button");
+            var persisted = Settings.Load(folder,folder);
+            Check(persisted.Hotkey == 0x77 && persisted.Mode == 2 && persisted.TalkKey == 5,
+                "Remember microphone and hotkeys");
             Click(window,"Open");
             Check(config.Mode == 1,"Select open microphone");
             Click(window,"Off");
             Check(config.Mode == 0,"Disable microphone");
             Click(window,"Split");
-            Check(!shell.Audio.Separate,"Disable app tracks");
+            Check(!shell.Audio.Separate && !Settings.Load(folder,folder).Separate,"Disable and persist app tracks");
             Click(window,"Split");
             Check(shell.Audio.Separate,"Enable app tracks");
             Click(window,"Hold");
             Click(window,"Talk");
             shell.Assign(0x56);
-            long now = History.Now;
-            var data = new short[44100 * 24];
-            for (int i=0; i<data.Length; i++)
-                data[i] = (short)(Math.Sin(i*.024) * 16500 * Math.Sin(i * .00002) * (.6+.4*Math.Cos(i*.000075)));
-            long start = now - data.Length / 2;
+            var speech = new short[44100 * 24];
+            var game = new short[speech.Length];
+            var voice = new short[speech.Length];
+            for (int i=0; i<speech.Length; i++)
+            {
+                double t = i/88200.0;
+                speech[i] = (short)(Math.Sin(i*.024) * 18500 * Math.Max(0,Math.Sin(2.1*t)) * (.56+.44*Math.Cos(17*t)));
+                game[i] = (short)(Math.Cos(i*.063)* (1100 + 7500*Math.Pow(Math.Abs(Math.Sin(1.5*t)),12)));
+                voice[i] = (short)(Math.Sin(i*.039)*14000*Math.Max(0,-Math.Sin(2.1*t)) * (.64+.36*Math.Cos(13*t)));
+            }
+            var data = Clips.Mix(new[] { speech, game });
+            long start = History.Now - data.Length / 2;
             var sources = (Dictionary<int,Channel>)typeof(Recorder).GetField("apps",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(shell.Audio);
-            sources[1] = Source("Discord",1,start,data);
-            sources[2] = Source("Game",2,start,data.Select(x=>(short)(x/4)).ToArray());
+            sources[1] = Source("Discord",1,start,speech);
+            sources[2] = Source("Game",2,start,game);
             shell.Audio.Pc = Source("PC audio",-2,start,data);
-            shell.Audio.Mic = Source("Microphone",-1,start,data.Select(x=>(short)(x/8)).ToArray());
+            shell.Audio.Mic = Source("Microphone",-1,start,voice);
             shell.Audio.Since = start;
             shell.Audio.Paused = false;
             Click(window,"Plus");
@@ -115,18 +140,25 @@ internal static class UiProbe
             ((Border)window.FindName("Notice")).Visibility = Visibility.Collapsed;
             Snap(window,"home");
             shell.Edit(clip);
-            Snap(window,"editor");
             Check(((StackPanel)window.FindName("Home")).Visibility == Visibility.Collapsed,"Switch to editor");
             var editor = (StackPanel)window.FindName("Editor");
-            var buttons = (WrapPanel)editor.Children[1];
-            ((Button)buttons.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var tools = (StackPanel)((Border)editor.Children[2]).Child;
-            var controls = (DockPanel)tools.Children[3];
-            var duration = controls.Children.OfType<Slider>().Single();
+            var lanes = Enumerable.Range(0,5).Select(i => (Wave)editor.FindName("Wave"+i)).ToArray();
+            ticks = 0;
+            var loaded = new DispatcherFrame();
+            var loading = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+            loading.Tick += delegate { if (lanes.All(l => l.HasPeaks) || ++ticks > 250) loaded.Continue=false; };
+            loading.Start();
+            Dispatcher.PushFrame(loaded);
+            loading.Stop();
+            Check(lanes.All(l=>l.HasPeaks),"All tracks loaded");
+            int begin = lanes[0].Start;
+            ((Button)editor.FindName("Track2")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(lanes[2].IsSelected && !lanes[0].IsSelected && lanes[2].Start == begin,"Select app without losing range");
+            Snap(window,"editor");
+            var duration = (Slider)editor.FindName("Duration");
             duration.Value = 1.75;
-            var selection = (Wave)tools.Children[1];
-            Check(selection.End - selection.Start == 77175,"Fine-tune duration");
-            var export = (Button)((DockPanel)tools.Children[4]).Children[1];
+            Check(lanes.All(w => w.Start == begin && w.End - w.Start == 77175),"Shared fine-grained trim");
+            var export = (Button)editor.FindName("Export");
             export.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ticks = 0;
             var wait = new DispatcherFrame();
@@ -139,7 +171,10 @@ internal static class UiProbe
             Check(cut.Length > 34000 && cut.Length < 39000, "Export trimmed application MP3");
             Click(window,"Pause");
             Check(shell.Audio.Paused && shell.Audio.Pc == null,"Pause discards replay");
+            Check(Settings.Load(folder,folder).Paused,"Pause persists");
+            ((TextBox)window.FindName("Seconds")).Text = "43";
             window.Close();
+            Check(Settings.Load(folder,folder).Seconds == 43,"Save typed duration on close");
             application.Shutdown();
             Console.WriteLine("UI controls, synthetic save, library, editor and pause passed.");
             return 0;

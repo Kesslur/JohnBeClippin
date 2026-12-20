@@ -9,7 +9,7 @@ using System.Media;
 using System.Threading;
 using System.Windows.Threading;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal static class DiscoveryProbe
     {

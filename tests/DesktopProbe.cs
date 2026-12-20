@@ -9,7 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using JohnClipper;
+using JohnBeClippin;
 
 internal static class DesktopProbe
 {
@@ -47,12 +47,15 @@ internal static class DesktopProbe
             w.ShowActivated=false;
             w.ShowInTaskbar=false;
             w.Opacity=0;
-            w.Show();
-            var handle = new WindowInteropHelper(w).Handle;
+            application.MainWindow = w;
+            var handle = new WindowInteropHelper(w).EnsureHandle();
             Check(handle != IntPtr.Zero,"Create real window and tray");
+            Check(!w.IsVisible,"Launch directly in the tray at sign-in");
             Check(!Shortcuts.Register(handle,93,config.Hotkey),"Hotkey reserved");
             Pump(() => s.Audio.Pc.Ready || s.Audio.Pc.Error != null);
             Check(s.Audio.Pc.Ready && s.Audio.Mic==null,"PC started with mic off");
+            s.Restore();
+            Check(w.IsVisible,"Open a background instance");
             ((Button)w.FindName("Minimize")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!w.IsVisible && s.Audio.Pc.Ready,"Minimize keeps capturing");
             ((Button)w.FindName("Pause")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

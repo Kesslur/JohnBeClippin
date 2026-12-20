@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace JohnClipper
+namespace JohnBeClippin
 {
     internal sealed class AudioDevice
     {
