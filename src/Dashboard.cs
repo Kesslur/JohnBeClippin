@@ -11,7 +11,6 @@ namespace JohnBeClippin
     internal sealed partial class Shell
     {
         static string Clock(int seconds) { return String.Format("{0:00}:{1:00}", seconds / 60, seconds % 60); }
-        static string Ago(double seconds) { return "−" + seconds.ToString("0.#") + "s"; }
 
         TextBlock Text(string value, bool small = false)
         {
@@ -48,8 +47,7 @@ namespace JohnBeClippin
             Label("PauseIcon").Text = Audio.Paused ? "\uE768" : "\uE769";
             Label("PauseText").Text = Audio.Paused ? "Resume" : "Pause";
             Btn("Pause").ToolTip = Audio.Paused ? "Start a fresh replay buffer" : "Stop recording and clear the replay buffer";
-            Label("LeftTime").Text = Ago(settings.Seconds);
-            Label("CenterTime").Text = Ago(settings.Seconds * .5);
+            Box("Wave").ToolTip = "Last " + settings.Seconds + " seconds of PC and microphone audio";
             Label("Output").Text = Audio.EndpointOnly ? "Default output only" : "All outputs";
             Box("Switch").Background = settings.Separate ? Color("Accent") : Color("Muted");
             Find<FrameworkElement>("Knob").HorizontalAlignment = settings.Separate ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -57,8 +55,8 @@ namespace JohnBeClippin
             for (int i = 0; i < 3; i++)
             {
                 var b = Btn(modes[i]);
-                b.Background = settings.Mode == i ? (i == 0 ? Color("Rule") : Color("Accent")) : Brushes.Transparent;
-                b.Foreground = settings.Mode == i ? (i == 0 ? Brushes.White : Brushes.Black) : Color("Muted");
+                b.Background = settings.Mode == i ? Color(i == 0 ? "Control" : "SoftAccent") : Brushes.Transparent;
+                b.Foreground = settings.Mode == i ? Color(i == 0 ? "Ink" : "Accent") : Color("Muted");
             }
             Find<Grid>("MicOptions").Visibility = Box("MicMeter").Visibility = Show(settings.Mode > 0);
             Find<Grid>("TalkOptions").Visibility = Show(settings.Mode == 2);
@@ -88,7 +86,7 @@ namespace JohnBeClippin
             list.Children.Clear();
             if (active.Length == 0)
             {
-                var text = Text("Play audio in an app to see its separate track.", true);
+                var text = Text("App tracks appear when audio plays.", true);
                 text.Margin = new Thickness(0,3,0,3);
                 list.Children.Add(text);
             }
@@ -97,7 +95,9 @@ namespace JohnBeClippin
                 var row = new Grid { Height = 26, ToolTip = c.Name + "  ·  Process " + c.Pid };
                 var meter = new Wave { IsMeter = true, Width = 137, Height = 14, HorizontalAlignment = HorizontalAlignment.Right };
                 var name = Text(c.Name,true);
-                name.Margin = new Thickness(0,0,162,0);
+                row.Children.Add(new System.Windows.Shapes.Ellipse { Width=5, Height=5, Fill=Color("Accent"),
+                    Margin=new Thickness(1,0,0,0), HorizontalAlignment=HorizontalAlignment.Left });
+                name.Margin = new Thickness(14,0,162,0);
                 row.Children.Add(name);
                 row.Children.Add(meter);
                 list.Children.Add(row);
@@ -183,7 +183,7 @@ namespace JohnBeClippin
                 icon.FontSize = 21;
                 icon.Foreground = Color("Accent");
                 empty.Children.Add(icon);
-                empty.Children.Add(Text("Saved clips will appear here for preview and trimming.", true));
+                empty.Children.Add(Text("Save a clip or drop audio here to get started.", true));
                 library.Children.Add(empty);
             }
             foreach (var clip in entries)
@@ -199,7 +199,9 @@ namespace JohnBeClippin
                 System.Windows.Automation.AutomationProperties.SetAutomationId(remove, "DeleteClip");
                 DockPanel.SetDock(remove,Dock.Right);
                 row.Children.Add(remove);
-                var go = Button("Trim & export", () => Edit(clip));
+                var go = Button("Trim & export", () => Edit(clip),"Quiet");
+                go.Background = Color("Subtle");
+                go.MinHeight = 36;
                 go.Foreground = Color("Accent");
                 go.VerticalAlignment = VerticalAlignment.Center;
                 DockPanel.SetDock(go,Dock.Right);
@@ -210,7 +212,7 @@ namespace JohnBeClippin
                 folder.Margin = new Thickness(4,0,7,0);
                 DockPanel.SetDock(folder,Dock.Right);
                 row.Children.Add(folder);
-                var play = new Button { Content = "\uE768" };
+                var play = new Button { Content = "\uE768", Background = Color("SoftAccent"), Foreground = Color("Accent") };
                 System.Windows.Automation.AutomationProperties.SetAutomationId(play, "PlayClip");
                 play.Width = play.Height = 38;
                 play.FontFamily = new FontFamily("Segoe MDL2 Assets");

@@ -77,7 +77,7 @@ namespace JohnBeClippin
             button.MinWidth = 29;
             button.FontSize = caption == "Fit" ? 12 : 16;
             button.Padding = new Thickness(6,0,6,1);
-            button.BorderBrush = Color("Rule");
+            button.Background = Color("Control");
             button.ToolTip = label;
             button.IsEnabled = false;
             AutomationProperties.SetName(button,label);
@@ -104,7 +104,8 @@ namespace JohnBeClippin
             controls.Children.Add(zoomIn);
             controls.Children.Add(zoomFit);
             footer.Children.Add(controls);
-            var hint = Text("Wheel to zoom   ·   Shift + wheel to pan   ·   Drag edges to trim",true);
+            var hint = Text("Scroll to zoom   ·   Drag edges to trim",true);
+            hint.ToolTip = "Hold Shift and scroll to pan. Drag the selection to move it.";
             hint.TextWrapping = TextWrapping.Wrap;
             hint.Margin = new Thickness(0,0,6,0);
             footer.Children.Add(hint);

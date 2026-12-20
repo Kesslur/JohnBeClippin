@@ -14,11 +14,26 @@ namespace JohnBeClippin
             return brush;
         }
 
-        static readonly Brush Purple = ColorOf(182,157,255);
+        // Cache the live waveform colors once. No brush allocation or
+        // animation runs on the recorder's meter update path.
+        static readonly Brush[] LiveColors = LivePalette();
+
+        static Brush[] LivePalette()
+        {
+            var colors = new Brush[TrackOverview.Bars];
+            for (int i = 0; i < colors.Length; i++)
+            {
+                double t = (double)i / (colors.Length-1);
+                colors[i] = ColorOf((byte)(196-84*t), (byte)(148+68*t*t), 255);
+            }
+            return colors;
+        }
+
+        static readonly Brush Purple = ColorOf(179,161,255);
         static readonly Brush Pale = ColorOf(209,194,255);
-        static readonly Brush Dim = ColorOf(81,79,103);
-        static readonly Brush Dark = ColorOf(56,57,69);
-        static readonly Brush Green = ColorOf(109,223,186);
+        static readonly Brush Dim = ColorOf(87,82,117);
+        static readonly Brush Dark = ColorOf(55,58,78);
+        static readonly Brush Green = ColorOf(96,223,193);
         readonly int[] peaks = new int[TrackOverview.Bars];
         readonly int[] last = new int[TrackOverview.Bars];
         readonly int[] read = new int[1];
@@ -206,9 +221,10 @@ namespace JohnBeClippin
             if (w < 1 || h < 1) return;
             if (IsMeter)
             {
-                int n = Math.Max(1, (int)w / 5);
+                int n = Math.Max(1, (int)w / 6);
                 for (int i = 0; i < n; i++)
-                    dc.DrawRoundedRectangle(i < level * n ? Green : Dark, null, new Rect(i*w/n, 2, 3, h-4), 1, 1);
+                    dc.DrawRoundedRectangle(i < level * n ? Green : Dark, null,
+                        new Rect(i*w/n, (h-8)/2, 4, 8), 1.5, 1.5);
                 return;
             }
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0,0,w,h));
@@ -223,7 +239,7 @@ namespace JohnBeClippin
             var bars = new DrawingGroup();
             using (var peaksContext = bars.Open()) DrawBars(peaksContext,w,h,true);
             bars.Freeze();
-            dc.PushOpacity(IsSelected ? .67 : .46);
+            dc.PushOpacity(IsSelected ? .65 : .36);
             dc.DrawDrawing(bars);
             dc.Pop();
             using (var bright = highlight.RenderOpen())
@@ -231,7 +247,9 @@ namespace JohnBeClippin
                 bright.PushOpacity(IsSelected ? .25 : .12);
                 bright.DrawRectangle(Tint,null,new Rect(0,0,w,h));
                 bright.Pop();
+                if (!IsSelected) bright.PushOpacity(.52);
                 bright.DrawDrawing(bars);
+                if (!IsSelected) bright.Pop();
             }
             DrawGrip(leftGrip,h);
             DrawGrip(rightGrip,h);
@@ -257,7 +275,7 @@ namespace JohnBeClippin
                 double x = (i+.5)*dx;
                 double a = Math.Pow(peaks[i] / 32768.0, .52);
                 double height = Math.Max(editor ? 2 : 3, (h-6)*a);
-                var color = editor ? Tint : x >= (1.0-fill)*w ? Purple : Dim;
+                var color = editor ? Tint : x >= (1.0-fill)*w ? LiveColors[i] : Dim;
                 dc.DrawRoundedRectangle(color, null, new Rect(x-width/2,(h-height)*.5,width,height),width/2,width/2);
             }
         }

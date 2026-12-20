@@ -13,7 +13,7 @@ $output = if ($Stage) { 'build\JohnBeClippin.exe' } else { 'JohnBeClippin.exe' }
 if ($LASTEXITCODE) { throw 'JohnBeClippin compilation failed' }
 Get-Item -LiteralPath $output | Select-Object FullName,Length
 $probes = @()
-if ($Test) { $probes += @('IdentityProbe','CoreProbe','MicGateProbe','TrackMixProbe','Mp3Probe','AudioFileProbe','SoundProbe','FirstRunProbe','DiscordProbe','TalkSwitchProbe','UiProbe','ZoomProbe') }
+if ($Test) { $probes += @('IdentityProbe','CoreProbe','MicGateProbe','TrackMixProbe','Mp3Probe','AudioFileProbe','SoundProbe','FirstRunProbe','DiscordProbe','TalkSwitchProbe','UiProbe','SliderProbe','ZoomProbe') }
 if ($Stress) { $probes += @('BufferStress','ReplayFuzz','GainStress','TrackGainStress','EditorRaceStress','DragBenchmark','SaveStress','EditorStress','LibraryStress') }
 if ($RecycleTest) { $probes += 'RecycleProbe' }
 if ($PlaybackTest -or $Hardware) { $probes += @('DesktopProbe','AudioPlaybackProbe') }

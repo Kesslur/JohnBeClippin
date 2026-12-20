@@ -20,6 +20,7 @@ namespace JohnBeClippin
             internal bool Included, Pc, App, Mic, Combined;
             internal Border Check;
             internal Border Row;
+            internal Brush SelectedBackground;
             internal TextBlock Mark;
             internal Wave Wave;
             internal TrackOverview Source;
@@ -154,7 +155,7 @@ namespace JohnBeClippin
 
             lanes = new Lane[files.Length];
             var panel = new StackPanel();
-            root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(14,15,14,13), Child = panel });
+            root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(12,13,12,10), Child = panel });
             var heading = new DockPanel { Margin = new Thickness(10,0,lanes.Length > 4 ? 22 : 10,10) };
             trackLabel = Text(lanes.Length == 1 ? "1 track" : lanes.Length + " tracks");
             root.RegisterName("PlaybackTime",trackLabel);
@@ -187,8 +188,12 @@ namespace JohnBeClippin
                 lane.Title = lane.Mic ? "You · Mic" : app ? name.Substring(6) :
                     clip.Imported && lanes.Length == 1 ? "Audio" : name;
                 lanes[i] = lane;
-                Brush tint = lane.Pc ? Brushes.LightSkyBlue : lane.Mic ? Brushes.LightPink :
+                Brush tint = lane.Pc ? Color("Blue") : lane.Mic ? Color("Rose") :
                     lane.Combined || (clip.Imported && i == 0) ? Color("Accent") : AppColor(apps++);
+                var wash = tint.Clone();
+                wash.Opacity = .095;
+                wash.Freeze();
+                lane.SelectedBackground = wash;
                 var btn = lane.Label = Button("", () => ToggleLane(lane,false), "Quiet");
                 root.RegisterName("Track"+i,btn);
                 btn.ToolTip = "Include or mute " + name;
@@ -269,7 +274,7 @@ namespace JohnBeClippin
             switch (index % 5)
             {
                 case 0: return Color("Mint");
-                case 1: return Brushes.SandyBrown;
+                case 1: return Color("Amber");
                 case 2: return Brushes.Plum;
                 case 3: return Brushes.Khaki;
                 default: return Brushes.PaleTurquoise;
@@ -279,25 +284,23 @@ namespace JohnBeClippin
         void BuildTools(StackPanel root)
         {
             var panel = new StackPanel();
-            root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(19,16,19,18),
-                Margin = new Thickness(0,13,0,0), Child = panel });
+            root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(18,15,18,16),
+                Margin = new Thickness(0,12,0,0), Child = panel });
             var top = new Grid();
             range = Text("Reading tracks…");
             range.FontWeight = FontWeights.SemiBold;
-            duration = Text("");
-            duration.HorizontalAlignment = HorizontalAlignment.Right;
-            duration.Foreground = Color("Accent");
-            duration.FontWeight = FontWeights.SemiBold;
+            var limit = Text("4.9 s max",true);
+            limit.HorizontalAlignment = HorizontalAlignment.Right;
             top.Children.Add(range);
-            top.Children.Add(duration);
+            top.Children.Add(limit);
             panel.Children.Add(top);
 
-            var controls = new DockPanel { Margin = new Thickness(0,10,0,8) };
+            var controls = new DockPanel { Margin = new Thickness(0,10,0,5) };
             var name = Text("Length",true);
             name.Width = 61;
             controls.Children.Add(name);
             length = new Slider { IsEnabled = false, Minimum=.1, Maximum=4.9, SmallChange=.05, LargeChange=.5,
-                Margin = new Thickness(0,0,6,0), VerticalAlignment=VerticalAlignment.Center };
+                IsMoveToPointEnabled=true, VerticalAlignment=VerticalAlignment.Center };
             root.RegisterName("Duration",length);
             AutomationProperties.SetName(length,"Selection length in seconds");
             length.ValueChanged += delegate
@@ -307,31 +310,47 @@ namespace JohnBeClippin
                 int start = Math.Min(selected.Wave.Start,frames-count);
                 SetRange(start,start+count,true);
             };
-            var later = Button("+ 0.1s",()=>Shift(4410));
-            var earlier = Button("− 0.1s",()=>Shift(-4410));
+            var later = Button("0.1 s  ›",()=>Shift(4410));
+            var earlier = Button("‹  0.1 s",()=>Shift(-4410));
+            AutomationProperties.SetName(earlier,"Move selection earlier by 0.1 seconds");
+            AutomationProperties.SetName(later,"Move selection later by 0.1 seconds");
             later.ToolTip = "Move selection later";
             earlier.ToolTip = "Move selection earlier";
-            later.Margin = earlier.Margin = new Thickness(8,0,0,0);
+            foreach (var button in new[] { earlier,later })
+            {
+                button.Width = 65;
+                button.Padding = new Thickness(3,4,3,4);
+                button.FontSize = 13;
+                button.Margin = new Thickness(7,0,0,0);
+            }
             DockPanel.SetDock(later,Dock.Right); DockPanel.SetDock(earlier,Dock.Right);
             controls.Children.Add(later); controls.Children.Add(earlier);
+            duration = SliderReadout();
+            controls.Children.Add(duration);
             controls.Children.Add(length);
             panel.Children.Add(controls);
             BuildVolume(root,panel);
             var actions = new DockPanel();
-            playFull = Button("Play", () => PlayEditor(false));
-            playFull.Width = 91;
+            playFull = Button("Play", () => PlayEditor(false),"PlaybackButton");
+            playFull.Width = 98;
             playFull.Margin = new Thickness(0,0,9,0);
             root.RegisterName("Play",playFull);
-            preview = Button("Preview", () => PlayEditor(true));
-            preview.Width = 111;
+            preview = Button("Preview", () => PlayEditor(true),"PlaybackButton");
+            preview.Width = 110;
             preview.Margin = new Thickness(0,0,12,0);
             root.RegisterName("Preview",preview);
             export = Button("",Export,"Primary");
             root.RegisterName("Export",export);
-            export.Height = 44;
+            export.Height = 42;
             exportName = Text("Export MP3");
-            exportName.MaxWidth = 318;
-            export.Content = exportName;
+            exportName.MaxWidth = 291;
+            var exportAction = new StackPanel { Orientation = Orientation.Horizontal };
+            var exportIcon = Text("\uE896");
+            exportIcon.Style = Style("Symbol");
+            exportIcon.FontSize = 15;
+            exportAction.Children.Add(exportIcon);
+            exportAction.Children.Add(exportName);
+            export.Content = exportAction;
             playFull.IsEnabled = preview.IsEnabled = export.IsEnabled = false;
             actions.Children.Add(playFull);
             actions.Children.Add(preview);
@@ -346,17 +365,18 @@ namespace JohnBeClippin
                 notice.Margin = new Thickness(2,12,6,0);
                 root.Children.Add(notice);
             }
-            var help = Text(editing.Imported ?
-                "Exports save to the Exports folder inside your clips folder. Your original files stay unchanged." :
+            string help = editing.Imported ? "New MP3s go to Clips folder → Exports." :
                 lanes.Any(l => l.Pc) && lanes.Any(l => l.App) ?
-                "PC audio includes all apps. Choosing an app turns PC audio off." +
-                    (hasMic ? " You can mix your mic with either." : "") :
-                "The MP3 uses the checked tracks. Your original WAVs stay in Tracks.",true);
+                "Choose PC audio for all apps, or select apps individually." : null;
             if (!editing.Imported && !hasMic && editing.MicNotice == null && settings.Mode > 0)
-                help.Text += " This recording has no microphone track.";
-            help.TextWrapping = TextWrapping.Wrap;
-            help.Margin = new Thickness(2,12,6,0);
-            root.Children.Add(help);
+                help = "This recording has no microphone track.";
+            if (help != null)
+            {
+                var note = Text(help,true);
+                note.TextWrapping = TextWrapping.Wrap;
+                note.Margin = new Thickness(3,11,3,0);
+                root.Children.Add(note);
+            }
         }
 
         async void LoadTracks()
@@ -446,19 +466,19 @@ namespace JohnBeClippin
                 if (lane.Fader != null)
                 {
                     lane.Fader.IsEnabled = true;
-                    lane.Fader.Opacity = on ? 1 : .55;
+                    lane.Fader.Foreground = on ? lane.Wave.Tint : Color("Muted");
+                    lane.Fader.Opacity = on ? 1 : .62;
                     lane.Level.IsEnabled = true;
                     lane.Level.Foreground = on ? lane.Wave.Tint : Color("Muted");
                 }
                 lane.Wave.IsSelected = on;
-                lane.Row.Background = on ? Color("Rule") : Window.Background;
-                lane.Row.BorderBrush = on ? lane.Wave.Tint : Brushes.Transparent;
+                lane.Row.Background = on ? lane.SelectedBackground : Color("Inset");
                 lane.Check.Background = on ? lane.Wave.Tint : Brushes.Transparent;
                 lane.Mark.Text = on ? "\uE73E" : "";
                 lane.Label.Foreground = on ? Color("Ink") : Color("Muted");
                 lane.Solo.Foreground = on && mix.Length == 1 ? lane.Wave.Tint : Color("Muted");
-                lane.Solo.Background = on ? Window.Background : Brushes.Transparent;
-                lane.Solo.BorderBrush = on && mix.Length == 1 ? lane.Wave.Tint : Color("Rule");
+                lane.Solo.Background = on && mix.Length == 1 ? Color("Inset") : Brushes.Transparent;
+                lane.Solo.BorderBrush = Brushes.Transparent;
                 AutomationProperties.SetItemStatus(lane.Label,on ? "Included" : "Muted");
                 lane.Wave.InvalidateVisual();
             }
@@ -584,9 +604,9 @@ namespace JohnBeClippin
                 updating = true;
                 length.Value = selectionFrames/44100.0;
                 updating = false;
-                duration.Text = String.Format("{0:0.000}s  /  4.90s",length.Value);
+                duration.Text = String.Format("{0:0.00#} s",length.Value);
             }
-            range.Text = String.Format("Selection   {0:0.000}s  –  {1:0.000}s",start/44100.0,end/44100.0);
+            range.Text = String.Format("Selection     {0:0.00#} s   →   {1:0.00#} s",start/44100.0,end/44100.0);
         }
 
         async void Export()

@@ -11,7 +11,7 @@ Copyright © 2026 Kesslur. JohnBeClippin is free software under the [GNU General
 ## Record your first clip
 
 1. Run **JohnBeClippin.exe**. On first launch choose **Browse…** or keep the suggested Music folder, then click **Use this folder**. Recording and background startup begin after you confirm. Look for the green **Buffering** status. To opt out of automatic startup, open the gear and turn off **Start with Windows**.
-2. Leave **Split by app** on to keep separate tracks. The **−** and **+** buttons and the up and down arrows in **Clip length** change it by five seconds. You can also type any whole number from 1 to 300. Enter **300** for a five-minute replay. Existing settings stay in place.
+2. Leave **Split by app** on beside **PC audio** to keep separate tracks. The **−** and **+** buttons and the up and down arrows in **Clip length** change it by five seconds. You can also type any whole number from 1 to 300. Enter **300** for a five-minute replay. Existing settings stay in place.
 3. Press **Home** to save the previous 15 seconds with the defaults. To change the shortcut, click **Save hotkey** and press a key or combination. Esc cancels. Windows reserves F12 and some other shortcuts.
 4. Open **Clips folder** or click the folder icon on a recent clip. Each timestamped folder has short MP3s for the audible sources and full-length WAVs in **Tracks**.
 5. For a different moment, choose **Trim & export**. Check the tracks you want, then drag the highlight to move it or drag either edge to trim. **Preview** and **Export** use the same tracks and time range. Export creates a new MP3 and selects it in Explorer.
@@ -52,7 +52,7 @@ With a track focused, use **↑** or **↓** to focus another source, **Enter** 
 
 ## Balance your microphone and Discord
 
-In **Trim & export**, check **You · Mic** and **Discord**. Use the slider below each track name to adjust it from −24 to +24 dB. For a loud mic and quiet call, try **−6 dB** on your mic and **+6 dB** on Discord. Click **Preview** and adjust as you listen. Click the dB value to reset only that track.
+In **Trim & export**, check **You · Mic** and **Discord**. Each active slider matches its waveform color. Use the slider below each track name to adjust it from −24 to +24 dB. For a loud mic and quiet call, try **−6 dB** on your mic and **+6 dB** on Discord. Click **Preview** and adjust as you listen. Click the dB value to reset only that track.
 
 - **Solo** and mute keep each level until you leave the editor. Muted tracks stay out of the mix even if you move their sliders.
 - **Master** controls the whole mix. **Auto** measures the highlighted audio after your track adjustments. **Reset** restores just the master level.
@@ -74,7 +74,7 @@ Open **Trim & export**, check the tracks you want and highlight the cut. Click *
 Click **Open clip** beside Recent clips, press **Ctrl+O**, or drop an audio file anywhere on the recorder. The editor opens local WAV, MP3, M4A, AAC, FLAC and WMA files up to 10 minutes long using Windows media codecs.
 
 - Select or drop multiple files to mix synchronized speakers, a stream or other separately recorded sources. The editor names each track after its file and aligns their starts at zero. Shorter tracks have silence at the end. Choose up to 16 files and 10 minutes of audio in total. Individual recordings need the same starting point.
-- Click the waveform to center the selection, or drag the highlight to move it across all tracks. The highlight follows the latest mouse position each frame and lands where you release it. Drag either end to trim, or use the length slider and the 0.1-second controls. For files over 30 seconds, **Fine trim** magnifies a 12-second window around the selection.
+- Click the waveform to center the selection, or drag the highlight to move it across all tracks. The highlight follows the latest mouse position each frame and lands where you release it. Drag either end to trim, or use the length slider to set the duration. The arrow buttons shift the selection by 0.1 seconds. For files over 30 seconds, **Fine trim** magnifies a 12-second window around the selection.
 - Use **Preview** to check the cut, then **Export Soundboard MP3**. The editor selects the new MP3 in Explorer. Exports from standalone files go in **Clips folder → Exports**, leaving your source unchanged. The editor releases its decoded audio when you leave.
 - To reopen a multitrack recording, drop its entire clip folder or open an original WAV in its **Tracks** folder. The editor restores the other channels. Exports from a recording stay in that recording's folder.
 
@@ -82,7 +82,7 @@ Click **Open clip** beside Recent clips, press **Ctrl+O**, or drop an audio file
 
 ## Change the clip saved sound
 
-Open **Settings → Clip saved sound** to select **Prism**, **Arcade**, **Shutter**, **Pulse**, **Marimba** or **Off**. The new presets are louder. Start at a low volume and click **Preview** to listen. Upgrades keep the volume setting and map Chime to Prism, Pop to Arcade, and Click to Shutter. Choose **Choose file…** to use up to the first three seconds of a local audio file. Keep that file in place so the sound is available after restarting. If it cannot be loaded, the app uses Prism.
+Open **Settings → Clip saved sound** to select **Prism**, **Arcade**, **Shutter**, **Pulse**, **Marimba** or **Off**. The new presets are louder. Start at a low volume and click **Preview** to listen. Upgrades keep the volume setting and map Chime to Prism, Pop to Arcade, and Click to Shutter. Select **Custom…** to use up to the first three seconds of a local audio file. Keep that file in place so the sound is available after restarting. If it cannot be loaded, the app uses Prism.
 
 The confirmation plays after a recording is saved, including when you use the hotkey in the tray. A failed save stays silent. Repeated saves restart the sound, and a manual MP3 export does not play it. In the tray, the icon tooltip shows the most recent save time in place of the normal Windows success balloon.
 
@@ -156,7 +156,7 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, slider positions and keyboard steps, dropdown selection, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
 **-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 

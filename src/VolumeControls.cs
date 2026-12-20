@@ -67,6 +67,17 @@ namespace JohnBeClippin
             return group;
         }
 
+        TextBlock SliderReadout()
+        {
+            var value = Text("",true);
+            value.Width = 71;
+            value.FontWeight = FontWeights.SemiBold;
+            value.Foreground = Color("Accent");
+            value.TextAlignment = TextAlignment.Center;
+            DockPanel.SetDock(value,Dock.Right);
+            return value;
+        }
+
         void BuildVolume(StackPanel root, StackPanel panel)
         {
             clipGain = new ClipGain();
@@ -87,19 +98,16 @@ namespace JohnBeClippin
             foreach (var button in new[] { resetGain,autoGain })
             {
                 button.Width = 65;
-                button.Padding = new Thickness(4,6,4,6);
-                button.Margin = new Thickness(8,0,0,0);
+                button.FontSize = 13;
+                button.Padding = new Thickness(3,4,3,4);
+                button.Margin = new Thickness(7,0,0,0);
                 button.IsEnabled = false;
                 DockPanel.SetDock(button,Dock.Right);
                 controls.Children.Add(button);
             }
 
-            var value = Text("0 dB");
-            value.Width = 65;
-            value.FontWeight = FontWeights.SemiBold;
-            value.Foreground = Color("Accent");
-            value.TextAlignment = TextAlignment.Center;
-            DockPanel.SetDock(value,Dock.Right);
+            var value = SliderReadout();
+            value.Text = "0 dB";
             controls.Children.Add(value);
             gainSlider = VolumeSlider();
             gainSlider.ToolTip = "Adjust the entire mix for Play, Preview and the exported MP3.";

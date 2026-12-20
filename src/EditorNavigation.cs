@@ -39,6 +39,7 @@ namespace JohnBeClippin
             AutomationProperties.SetAutomationId(button,id);
             AutomationProperties.SetName(button,older ? "Next clip" : "Previous clip");
             button.ToolTip = older ? "Next clip (older)" : "Previous clip (newer)";
+            button.Background = Color("Subtle");
             button.FontSize = 13;
             button.Padding = new Thickness(6,3,6,3);
             button.MinHeight = 29;

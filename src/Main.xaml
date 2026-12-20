@@ -1,15 +1,132 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="JohnBeClippin"
         Width="676" Height="820" WindowStartupLocation="CenterScreen" WindowStyle="None"
-        ResizeMode="CanMinimize" Background="#121317" Foreground="#F5F5F9"
+        ResizeMode="CanMinimize" Background="#101117" Foreground="#F5F6FE"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
   <Window.Resources>
-    <SolidColorBrush x:Key="Muted" Color="#A5A6B5"/>
-    <SolidColorBrush x:Key="Ink" Color="#F5F5F9"/>
-    <SolidColorBrush x:Key="Accent" Color="#BAA6FF"/>
-    <SolidColorBrush x:Key="Mint" Color="#6ADDB7"/>
-    <SolidColorBrush x:Key="Rule" Color="#303139"/>
+    <SolidColorBrush x:Key="Muted" Color="#ACB0C5"/>
+    <SolidColorBrush x:Key="Ink" Color="#F5F6FE"/>
+    <SolidColorBrush x:Key="Accent" Color="#B3A1FF"/>
+    <SolidColorBrush x:Key="Mint" Color="#60DFC1"/>
+    <SolidColorBrush x:Key="Rule" Color="#313342"/>
+    <SolidColorBrush x:Key="Surface" Color="#1A1C26"/>
+    <SolidColorBrush x:Key="Control" Color="#292C3B"/>
+    <SolidColorBrush x:Key="Subtle" Color="#232635"/>
+    <SolidColorBrush x:Key="Inset" Color="#12141D"/>
+    <SolidColorBrush x:Key="SoftAccent" Color="#373151"/>
+    <SolidColorBrush x:Key="Blue" Color="#79C9FF"/>
+    <SolidColorBrush x:Key="Rose" Color="#FF9BB8"/>
+    <SolidColorBrush x:Key="Amber" Color="#FFC179"/>
+    <LinearGradientBrush x:Key="Action" StartPoint="0,0" EndPoint="1,0.4">
+      <GradientStop Color="#C1ADFF" Offset="0"/>
+      <GradientStop Color="#A89AFF" Offset="1"/>
+    </LinearGradientBrush>
+    <Style x:Key="Rail" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Grid Background="Transparent">
+              <Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="Background" Value="#44475A"/>
+      <Setter Property="MinHeight" Value="22"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid x:Name="body" Background="Transparent">
+              <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Style="{StaticResource Rail}" Command="Slider.DecreaseLarge"
+                                Background="{TemplateBinding Foreground}"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width="14" Background="{TemplateBinding Foreground}" Focusable="False">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Grid Background="Transparent">
+                          <Ellipse x:Name="dot" Width="14" Height="14" Fill="{TemplateBinding Background}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="dot" Property="Stroke" Value="White"/>
+                          </Trigger>
+                          <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="dot" Property="Fill" Value="White"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Style="{StaticResource Rail}" Command="Slider.IncreaseLarge"
+                                Background="{TemplateBinding Background}"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+              <Border x:Name="focus" BorderThickness="1" CornerRadius="5" IsHitTestVisible="False"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="BorderBrush" Value="{StaticResource Ink}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="body" Property="Opacity" Value=".45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Picker" TargetType="ContextMenu">
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContextMenu">
+            <Border Padding="5" CornerRadius="10" Background="#20222E" BorderThickness="1" BorderBrush="#3B3D51">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+              </ScrollViewer>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                  <Border x:Name="row" CornerRadius="6" Background="Transparent" Padding="9,8">
+                    <DockPanel>
+                      <TextBlock x:Name="check" Width="23" FontSize="13" Opacity="0" VerticalAlignment="Center"
+                                 Foreground="{StaticResource Accent}" FontFamily="Segoe MDL2 Assets" Text="&#xE73E;"/>
+                      <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                    </DockPanel>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="check" Property="Opacity" Value="1"/>
+                      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                    </Trigger>
+                    <Trigger Property="IsHighlighted" Value="True">
+                      <Setter TargetName="row" Property="Background" Value="#37384D"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="10"/>
       <Setter Property="Template">
@@ -31,7 +148,7 @@
       </Setter>
     </Style>
     <Style x:Key="FolderMark" TargetType="Path">
-      <Setter Property="Stroke" Value="#C0C1CE"/><Setter Property="StrokeThickness" Value="1.5"/>
+      <Setter Property="Stroke" Value="#C4C8DB"/><Setter Property="StrokeThickness" Value="1.5"/>
       <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Data" Value="M1 3 Q1 2 2 2 H7 L9 4 H16 Q17 4 17 5 V14 Q17 15 16 15 H2 Q1 15 1 14 Z M1 6.5 H17"/>
     </Style>
@@ -47,8 +164,8 @@
     </Style>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="Background" Value="#2B2C35"/>
-      <Setter Property="BorderBrush" Value="#3B3C47"/>
+      <Setter Property="Background" Value="{StaticResource Control}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="Padding" Value="13,7"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -75,17 +192,36 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="PlaybackButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Height" Value="42"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="ContentTemplate">
+        <Setter.Value>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock x:Name="glyph" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
+                         Margin="0,0,8,0" Text="&#xE768;"/>
+              <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <DataTemplate.Triggers>
+              <DataTrigger Binding="{Binding}" Value="Preview"><Setter TargetName="glyph" Property="Text" Value="&#xE7F6;"/></DataTrigger>
+              <DataTrigger Binding="{Binding}" Value="Stop"><Setter TargetName="glyph" Property="Text" Value="&#xE71A;"/></DataTrigger>
+            </DataTemplate.Triggers>
+          </DataTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="Foreground" Value="#C0C1CE"/><Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Foreground" Value="#C4C8DB"/><Setter Property="Padding" Value="10,4"/>
     </Style>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="#B49AFF"/><Setter Property="Foreground" Value="#1D1433"/>
-      <Setter Property="BorderBrush" Value="#C3ACFF"/><Setter Property="FontSize" Value="15"/>
+      <Setter Property="Background" Value="{StaticResource Action}"/><Setter Property="Foreground" Value="#1D1433"/>
+      <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="FontSize" Value="15"/>
     </Style>
     <Style x:Key="Panel" TargetType="Border">
-      <Setter Property="CornerRadius" Value="14"/><Setter Property="Background" Value="#1C1D23"/>
-      <Setter Property="BorderBrush" Value="#303139"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/><Setter Property="Background" Value="{StaticResource Surface}"/>
+      <Setter Property="BorderBrush" Value="#262938"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="18,14"/>
     </Style>
     <Style x:Key="Small" TargetType="TextBlock">
@@ -115,9 +251,9 @@
       <Setter Property="Padding" Value="6,0"/>
     </Style>
   </Window.Resources>
-  <Border BorderBrush="#34353C" BorderThickness="1" Background="#121317">
+  <Border BorderBrush="#2B2E3D" BorderThickness="1" Background="#101117">
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="68"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid x:Name="Header" Background="Transparent" Margin="10,0">
         <!-- Equal side columns keep the name centered independently of the version and buttons. -->
         <Grid.ColumnDefinitions>
@@ -126,9 +262,9 @@
         <Button x:Name="Folder" Style="{StaticResource Quiet}" HorizontalAlignment="Left" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal"><Path Style="{StaticResource FolderMark}" Margin="0,0,9,0"/><TextBlock Text="Clips folder"/></StackPanel>
         </Button>
-        <Image x:Name="BrandIcon" HorizontalAlignment="Right" Margin="0,0,11,0" Width="36" Height="36"
+        <Image x:Name="BrandIcon" HorizontalAlignment="Right" Margin="0,0,11,0" Width="33" Height="33"
                RenderOptions.BitmapScalingMode="HighQuality"/>
-        <TextBlock x:Name="AppName" Grid.Column="1" Text="JohnBeClippin" FontSize="20" FontWeight="SemiBold"
+        <TextBlock x:Name="AppName" Grid.Column="1" Text="JohnBeClippin" FontSize="19" FontWeight="SemiBold"
                    VerticalAlignment="Center" Margin="0,0,0,1"/>
         <TextBlock x:Name="AppVersion" Grid.Column="2" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Accent}"
                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,5,0,0"/>
@@ -142,10 +278,11 @@
       <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="22,0,22,20">
           <StackPanel x:Name="Home">
-            <Border Style="{StaticResource Panel}" BorderBrush="#39364B" Padding="20,14,20,20">
+            <Border Style="{StaticResource Panel}" BorderBrush="#373452" Padding="19,12,19,18">
               <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0.1,1">
-                  <GradientStop Color="#252333" Offset="0"/><GradientStop Color="#1C1D24" Offset="1"/>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.7">
+                  <GradientStop Color="#2C2646" Offset="0"/><GradientStop Color="#211F36" Offset=".54"/>
+                  <GradientStop Color="#1C2335" Offset="1"/>
                 </LinearGradientBrush>
               </Border.Background>
               <StackPanel>
@@ -153,7 +290,7 @@
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="Light" Width="8" Height="8" Fill="{StaticResource Mint}" Margin="1,0,9,0"/>
                     <TextBlock x:Name="Status" Text="Starting audio" FontWeight="SemiBold" Foreground="{StaticResource Mint}" FontSize="15"/>
-                    <TextBlock x:Name="Time" Style="{StaticResource Small}" Margin="13,2,0,0" FontFamily="Consolas" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="Time" Style="{StaticResource Small}" Margin="13,1,0,0" FontSize="14" FontFamily="Consolas" VerticalAlignment="Center"/>
                   </StackPanel>
                   <Button x:Name="Pause" HorizontalAlignment="Right" Style="{StaticResource Quiet}" Margin="0,0,-7,0" ToolTip="Stop recording and clear the replay buffer">
                     <StackPanel Orientation="Horizontal">
@@ -162,17 +299,12 @@
                     </StackPanel>
                   </Button>
                 </Grid>
-                <Border x:Name="Wave" ClipToBounds="True" Height="82" Margin="0,8,0,0"/>
-                <Grid Margin="0,3,0,16">
-                  <TextBlock x:Name="LeftTime" Style="{StaticResource Small}" FontSize="12"/>
-                  <TextBlock x:Name="CenterTime" Style="{StaticResource Small}" FontSize="12" HorizontalAlignment="Center"/>
-                  <TextBlock Text="Now" Style="{StaticResource Small}" FontSize="12" HorizontalAlignment="Right"/>
-                </Grid>
+                <Border x:Name="Wave" ClipToBounds="True" Height="76" Margin="0,4,0,13"/>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="142"/><ColumnDefinition Width="18"/><ColumnDefinition Width="154"/><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
                   <StackPanel>
                     <TextBlock Text="Clip length" Style="{StaticResource Small}" Margin="0,0,0,7"/>
-                    <Border Height="42" Background="#292A33" CornerRadius="8" BorderThickness="1" BorderBrush="#3B3C47">
+                    <Border Height="42" Background="{StaticResource Inset}" CornerRadius="8" BorderThickness="1" BorderBrush="#3C3B50">
                       <Grid>
                         <Button x:Name="Minus" HorizontalAlignment="Left" Style="{StaticResource Quiet}" FontSize="18" Width="36" Content="−" ToolTip="Five seconds shorter" AutomationProperties.Name="Subtract five seconds"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -185,35 +317,33 @@
                   </StackPanel>
                   <StackPanel Grid.Column="2">
                     <TextBlock Text="Save hotkey" Style="{StaticResource Small}" Margin="0,0,0,7"/>
-                    <Button x:Name="Hotkey" Style="{StaticResource Key}" ToolTip="Click and press a key or combination. Esc cancels." AutomationProperties.Name="Set save hotkey"/>
+                    <Button x:Name="Hotkey" Background="{StaticResource Inset}" BorderBrush="#3C3B50" Style="{StaticResource Key}" ToolTip="Click and press a key or combination. Esc cancels." AutomationProperties.Name="Set save hotkey"/>
                   </StackPanel>
-                  <Button Grid.Column="4" x:Name="Save" Height="44" VerticalAlignment="Bottom" Style="{StaticResource Primary}">
+                  <Button Grid.Column="4" x:Name="Save" Height="42" VerticalAlignment="Bottom" Style="{StaticResource Primary}">
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock Style="{StaticResource Symbol}" Text="&#xE74E;" FontSize="16"/>
+                      <Path Stroke="#231941" StrokeThickness="1.7" StrokeLineJoin="Round" VerticalAlignment="Center"
+                            Margin="0,0,10,0" Data="M1,2 Q1,1 2,1 L13,1 Q14,1 14,2 L14,17 L7.5,12.5 L1,17 Z"/>
                       <TextBlock x:Name="SaveText" Text="Save last 15s"/>
                     </StackPanel>
                   </Button>
                 </Grid>
               </StackPanel>
             </Border>
-            <Grid Margin="1,16,0,8">
-              <TextBlock Text="Audio sources" Style="{StaticResource Heading}"/>
-              <Button x:Name="Split" Style="{StaticResource Quiet}" HorizontalAlignment="Right" Margin="0,0,-9,0" ToolTip="Also keep an isolated track for each detected app">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="Split by app" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                  <Border x:Name="Switch" Width="32" Height="18" CornerRadius="10" Background="{StaticResource Accent}">
-                    <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#1C1433" Margin="3" HorizontalAlignment="Right"/>
-                  </Border>
-                </StackPanel>
-              </Button>
-            </Grid>
-            <Border Style="{StaticResource Panel}" Padding="17,10">
+            <Border Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="18,11,18,12">
               <StackPanel>
                 <Grid MinHeight="36">
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="&#xE767;" Style="{StaticResource Symbol}" Foreground="{StaticResource Accent}" Margin="1,0,12,0"/>
-                    <TextBlock Text="PC audio" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="Output" Text="All outputs" Style="{StaticResource Small}" Margin="12,1,0,0"/>
+                    <TextBlock Text="PC audio" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="Output" VerticalAlignment="Center" Text="All outputs" Style="{StaticResource Small}" Margin="12,1,0,0"/>
+                    <Button x:Name="Split" Style="{StaticResource Quiet}" HorizontalAlignment="Left" Margin="9,0,0,0" ToolTip="Also keep an isolated track for each detected app">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Split by app" FontSize="13" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                        <Border x:Name="Switch" Width="32" Height="18" CornerRadius="10" Background="{StaticResource Accent}">
+                          <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#1C1433" Margin="3" HorizontalAlignment="Right"/>
+                        </Border>
+                      </StackPanel>
+                    </Button>
                   </StackPanel>
                   <Border x:Name="PcMeter" Width="137" Height="14" HorizontalAlignment="Right"/>
                 </Grid>
@@ -224,10 +354,10 @@
                 <Grid MinHeight="43">
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="&#xE720;" Style="{StaticResource Symbol}" Foreground="{StaticResource Accent}" Margin="1,0,12,0"/>
-                    <TextBlock Text="Microphone" FontWeight="SemiBold"/>
+                    <TextBlock Text="Microphone" FontSize="15" FontWeight="SemiBold"/>
                     <Border x:Name="MicMeter" Width="75" Height="14" Margin="15,0,0,0"/>
                   </StackPanel>
-                  <Border Background="#14151B" CornerRadius="9" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="3">
+                  <Border Background="{StaticResource Inset}" CornerRadius="9" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="3">
                     <StackPanel Orientation="Horizontal">
                       <Button x:Name="Off" Style="{StaticResource Quiet}" Content="Off" Width="57" FontSize="13"/>
                       <Button x:Name="Open" Style="{StaticResource Quiet}" Content="Open mic" Width="93" FontSize="13"/>
@@ -237,7 +367,7 @@
                 </Grid>
                 <Grid x:Name="MicOptions" Margin="0,9,0,5" Visibility="Collapsed">
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                  <Button x:Name="Device" HorizontalContentAlignment="Stretch" ToolTip="Choose microphone">
+                  <Button x:Name="Device" Background="{StaticResource Subtle}" HorizontalContentAlignment="Stretch" ToolTip="Choose microphone">
                     <DockPanel><TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
                       <TextBlock x:Name="MicStatus" DockPanel.Dock="Right" FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
                       <TextBlock x:Name="Input" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/></DockPanel>
@@ -286,19 +416,16 @@
               </StackPanel>
             </Border>
             <Grid Margin="1,12,0,8">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="Recent clips" Style="{StaticResource Heading}"/>
-                <TextBlock Text="Drop audio files here to mix or trim" Style="{StaticResource Small}" Margin="16,2,0,0" VerticalAlignment="Center"/>
-              </StackPanel>
-              <Button x:Name="OpenClip" HorizontalAlignment="Right" Padding="12,5" Foreground="{StaticResource Accent}"
-                      ToolTip="Open one clip or select synchronized files to mix (Ctrl+O)" AutomationProperties.Name="Open clip">
+              <TextBlock Text="Recent clips" Style="{StaticResource Heading}"/>
+              <Button x:Name="OpenClip" Style="{StaticResource Quiet}" HorizontalAlignment="Right" Margin="0,0,-10,0" Padding="12,5" Foreground="{StaticResource Accent}"
+                      ToolTip="Open audio (Ctrl+O) or drop files here to mix or trim" AutomationProperties.Name="Open clip">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Style="{StaticResource Symbol}" Text="&#xE8E5;" FontSize="15" Margin="0,0,7,0"/>
                   <TextBlock Text="Open clip" VerticalAlignment="Center"/>
                 </StackPanel>
               </Button>
             </Grid>
-            <Border Style="{StaticResource Panel}" Padding="0" MinHeight="84">
+            <Border Style="{StaticResource Panel}" Padding="0" MinHeight="74">
               <StackPanel x:Name="Library" VerticalAlignment="Center"/>
             </Border>
           </StackPanel>
@@ -308,13 +435,13 @@
       <Grid x:Name="Options" Grid.Row="1" Background="#B60B0C11" Visibility="Collapsed">
         <Border x:Name="OptionsBackground" Background="Transparent"/>
         <Border Style="{StaticResource Panel}" VerticalAlignment="Top" HorizontalAlignment="Right"
-                Width="473" Padding="21,18" Margin="0,0,22,10" BorderBrush="#454353">
+                Width="480" Padding="22,18" Margin="0,0,22,10" BorderBrush="#38394B">
           <StackPanel>
             <Grid Margin="0,0,0,16">
               <TextBlock Text="Settings" Style="{StaticResource Heading}"/>
               <Button x:Name="License" HorizontalAlignment="Right" Margin="0,0,64,0" Style="{StaticResource Quiet}"
                       FontSize="13" Content="GPLv3 license" ToolTip="Read the license and find the source code"/>
-              <Button x:Name="Done" Content="Done" HorizontalAlignment="Right" Style="{StaticResource Quiet}" Foreground="{StaticResource Accent}"/>
+              <Button x:Name="Done" Content="Done" HorizontalAlignment="Right" Padding="10,4" Background="{StaticResource SoftAccent}" Foreground="{StaticResource Accent}"/>
             </Grid>
             <TextBox x:Name="LicenseText" Visibility="Collapsed" Height="310" Padding="9" IsReadOnly="True"
                      VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" FontSize="13" BorderThickness="0"
@@ -323,7 +450,7 @@
               <Grid>
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Text="Start with Windows" FontWeight="SemiBold"/>
-                  <TextBlock Text="Run in the tray when you sign in." Style="{StaticResource Small}" Margin="0,3,0,0"/>
+                  <TextBlock Text="Open in the tray at sign-in." Style="{StaticResource Small}" Margin="0,3,0,0"/>
                 </StackPanel>
                 <Button x:Name="Startup" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Quiet}" AutomationProperties.Name="Start with Windows">
                   <StackPanel Orientation="Horizontal">
@@ -353,7 +480,7 @@
                     <TextBlock x:Name="ToneName" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                   </DockPanel>
                 </Button>
-                <Button Grid.Column="1" x:Name="ToneCustom" Content="Choose file…" Margin="8,0,0,0" ToolTip="Use the first three seconds of a sound file"/>
+                <Button Grid.Column="1" x:Name="ToneCustom" Content="Custom…" Margin="8,0,0,0" ToolTip="Use the first three seconds of a sound file"/>
                 <Button Grid.Column="2" x:Name="TonePreview" Margin="8,0,0,0" Foreground="{StaticResource Accent}" AutomationProperties.Name="Preview clip saved sound">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE768;" Style="{StaticResource Symbol}" FontSize="12" Margin="0,0,6,0"/>
@@ -380,10 +507,10 @@
       <Grid x:Name="DeletePanel" Grid.RowSpan="2" Visibility="Collapsed" Background="#B6090A10" KeyboardNavigation.TabNavigation="Cycle">
         <Border x:Name="DeleteBackdrop" Background="Transparent"/>
         <Border Style="{StaticResource Panel}" Width="422" VerticalAlignment="Center" HorizontalAlignment="Center"
-                BorderBrush="#494852" Padding="23,21">
+                BorderBrush="#414359" Padding="23,21">
           <StackPanel>
             <StackPanel Orientation="Horizontal">
-              <Border Background="#422A33" CornerRadius="9" Width="36" Height="36" Margin="0,0,12,0">
+              <Border Background="#422A33" CornerRadius="9" Width="33" Height="33" Margin="0,0,12,0">
                 <Path Style="{StaticResource TrashMark}"/>
               </Border>
               <TextBlock Text="Delete this clip?" Style="{StaticResource Heading}" FontSize="19"/>

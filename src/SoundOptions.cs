@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace JohnBeClippin
 {
@@ -57,10 +56,9 @@ namespace JohnBeClippin
 
         void ChooseTone()
         {
-            var menu = new ContextMenu { PlacementTarget = Btn("ToneChoice"), Placement = PlacementMode.Bottom };
+            var menu = Picker(Btn("ToneChoice"));
             foreach (string name in ClipSound.Names) AddTone(menu,name,name);
             if (settings.CustomSound != null) AddTone(menu,"Custom",Path.GetFileName(settings.CustomSound));
-            menu.Items.Add(new Separator());
             AddTone(menu,"Off","Off");
             menu.IsOpen = true;
         }
@@ -69,6 +67,7 @@ namespace JohnBeClippin
         {
             var item = new MenuItem { Header = new TextBlock { Text = label, MaxWidth = 295,
                 TextTrimming = TextTrimming.CharacterEllipsis }, IsChecked = name == settings.SaveSound };
+            if (name == "Off") item.Margin = new Thickness(0,5,0,0);
             item.Click += delegate { SetTone(name); };
             menu.Items.Add(item);
         }

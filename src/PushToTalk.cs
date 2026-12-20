@@ -143,8 +143,8 @@ namespace JohnBeClippin
             var follow = Btn("DiscordAuto");
             follow.IsEnabled = discordOn;
             follow.Foreground = auto ? Color("Accent") : Color("Muted");
-            follow.BorderBrush = auto ? Color("Accent") : Color("Rule");
-            follow.Background = auto ? Color("Rule") : Brushes.Transparent;
+            follow.BorderBrush = Brushes.Transparent;
+            follow.Background = auto ? Color("SoftAccent") : Color("Control");
             follow.ToolTip = auto ? "Auto is on. Follow Discord’s default push-to-talk shortcut." :
                                      "Auto is off. Click to follow Discord’s default push-to-talk shortcut.";
             System.Windows.Automation.AutomationProperties.SetItemStatus(follow, auto ? "On" : "Off");

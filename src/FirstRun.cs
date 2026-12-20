@@ -43,7 +43,7 @@ namespace JohnBeClippin
             var body = (StackPanel)XamlReader.Parse(@"
 <StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Margin='24,6,24,24'>
   <TextBlock Text='Choose your clips folder' FontWeight='SemiBold' FontSize='23'/>
-  <TextBlock Text='Each clip gets its own folder with WAV tracks and soundboard MP3s. You can change this location in Settings.'
+  <TextBlock Text='Each recording gets a folder for its WAV tracks and MP3s. You can change this in Settings.'
              Margin='0,7,0,18' TextWrapping='Wrap' LineHeight='21' Foreground='#C0C1CE'/>
   <Border Style='{DynamicResource Panel}' Padding='16,14'>
     <DockPanel>

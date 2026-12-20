@@ -330,9 +330,16 @@ namespace JohnBeClippin
             Changed();
         }
 
+        ContextMenu Picker(Button target)
+        {
+            return new ContextMenu { Style = Style("Picker"), PlacementTarget = target,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                MinWidth = Math.Max(190,target.ActualWidth), MaxHeight = 360, MaxWidth = 560 };
+        }
+
         void SelectDevice()
         {
-            var menu = new ContextMenu { PlacementTarget = Btn("Device"), Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var menu = Picker(Btn("Device"));
             foreach (var d in new[] { new AudioDevice { Name = "Windows default" } }.Concat(devices))
             {
                 var item = new MenuItem { Header = d.Name, IsChecked = d.Id == settings.Device };
