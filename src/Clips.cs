@@ -1,0 +1,233 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Threading;
+
+namespace JohnClipper
+{
+    internal sealed class Clip
+    {
+        public string Folder;
+        public string[] Tracks;
+        public string Warning;
+        public string Title { get { return Path.GetFileName(Folder); } }
+        public string MainMp3 { get { return Path.Combine(Folder, FileName(Tracks[0]) + ".mp3"); } }
+        public static string FileName(string wave) { return Path.GetFileNameWithoutExtension(wave); }
+
+        public static Clip Load(string path)
+        {
+            var files = Directory.GetFiles(Path.Combine(path, "Tracks"), "*.wav")
+                .OrderBy(f => FileName(f) == "Full mix" ? 0 : FileName(f) == "PC audio" ? 1 : 2)
+                .ThenBy(f => f).ToArray();
+            return files.Length == 0 ? null : new Clip { Folder = path, Tracks = files };
+        }
+
+        public static Clip[] Recent(string folder)
+        {
+            if (!Directory.Exists(folder)) return new Clip[0];
+            var clips = new List<Clip>();
+            foreach (string dir in Directory.EnumerateDirectories(folder, "Clip *")
+                .OrderByDescending(s => s).Take(40))
+            {
+                try { var clip = Load(dir); if (clip != null) clips.Add(clip); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return clips.ToArray();
+        }
+    }
+
+    internal static class Clips
+    {
+        public const int Limit = History.Rate * 49 / 10;
+        const int Rate = History.Rate;
+        static readonly object Encoder = new object();
+
+        static string SafeName(string name)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            if (name.Length > 48) name = name.Substring(0, 48);
+            return "App - " + name.Trim().TrimEnd('.');
+        }
+
+        public static bool Audible(short[] audio)
+        {
+            if (audio == null) return false;
+            for (int i = 0; i < audio.Length; i++)
+                if (audio[i] > 2 || audio[i] < -2) return true;
+            return false;
+        }
+
+        public static short[] Mix(IList<short[]> sources)
+        {
+            if (sources.Count == 1) return sources[0];
+            int length = sources[0].Length;
+            int[] sum = new int[length];
+            foreach (var data in sources)
+                for (int i = 0; i < length; i++) sum[i] += data[i];
+            int peak = 32767;
+            for (int i = 0; i < length; i++) peak = Math.Max(peak, Math.Abs(sum[i]));
+            double gain = 32767.0 / peak;
+            short[] result = new short[length];
+            for (int i = 0; i < length; i++) result[i] = (short)(sum[i] * gain);
+            return result;
+        }
+
+        static short[] Snapshot(Channel c, Take take)
+        {
+            if (c == null || !c.Buffer.HasSignal(take.First)) return null;
+            var data = c.Buffer.Read(take.First, take.Frames);
+            return Audible(data) ? data : null;
+        }
+
+        public static Clip Save(Take take, string root)
+        {
+            // Wait for in-flight capture packets, but always cut at the keypress.
+            Thread.Sleep(90);
+            var pc = Snapshot(take.Pc, take);
+            var mic = Snapshot(take.Mic, take);
+            var apps = new Dictionary<string, short[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (var channel in take.Apps)
+            {
+                var data = Snapshot(channel, take);
+                if (data == null) continue;
+                string name = SafeName(channel.Name);
+                string key = name;
+                for (int i = 2; apps.ContainsKey(key); i++) key = name + " (" + i + ")";
+                apps.Add(key, data);
+            }
+            if (pc == null && apps.Count > 0) pc = Mix(apps.Values.ToArray());
+            if (pc == null && mic == null)
+                throw new InvalidOperationException("No sound in this window. Play audio or check your sources.");
+            var tracks = new Dictionary<string, short[]>();
+            if (pc != null && mic != null) tracks.Add("Full mix", Mix(new[] { pc, mic }));
+            if (pc != null) tracks.Add("PC audio", pc);
+            if (mic != null) tracks.Add("Microphone", mic);
+            foreach (var p in apps) tracks.Add(p.Key, p.Value);
+            string label = "Clip " + take.Time.ToString("yyyy-MM-dd  HH-mm-ss.fff", CultureInfo.InvariantCulture);
+            string path = Path.Combine(root, label);
+            for (int n = 2; Directory.Exists(path); n++) path = Path.Combine(root, label + " (" + n + ")");
+            string folder = Path.Combine(path, "Tracks");
+            Directory.CreateDirectory(folder);
+            foreach (var pair in tracks)
+                WriteWave(Path.Combine(folder, pair.Key + ".wav"), pair.Value);
+            var clip = Clip.Load(path);
+            foreach (string file in clip.Tracks)
+            {
+                string name = Clip.FileName(file);
+                var data = tracks[name];
+                try
+                {
+                    int start = AutoStart(data);
+                    Export(Path.Combine(path, name + ".mp3"), data, start,
+                           Math.Min(Limit, data.Length / 2 - start));
+                }
+                catch (Exception e)
+                {
+                    clip.Warning = "WAVs saved. MP3 export failed. " + e.Message;
+                    break;
+                }
+            }
+            return clip;
+        }
+
+        // Leave a short tail after the final sound so reaction time doesn't
+        // consume most of the five-second Soundboard window.
+        public static int AutoStart(short[] audio)
+        {
+            int count = audio.Length / 2;
+            if (count <= Limit) return 0;
+            for (int i = count - 1; i >= 0; i--)
+                if (Math.Abs((int)audio[i * 2]) > 32 || Math.Abs((int)audio[i * 2 + 1]) > 32)
+                    return Math.Max(0, Math.Min(count, i + Rate / 10) - Limit);
+            return count - Limit;
+        }
+
+        public static short[] Selection(short[] data, int start, int length)
+        {
+            if (length <= 0 || start < 0 || length > Limit || start > data.Length / 2 - length)
+                throw new ArgumentException("Select up to 4.9 seconds of audio.");
+            short[] samples = new short[length * 2];
+            Buffer.BlockCopy(data, start * 4, samples, 0, length * 4);
+            int fade = Math.Min(Rate / 250, length / 2);
+            for (int i = 0; i < fade * 2; i++)
+            {
+                int j = samples.Length - 1 - i;
+                samples[i] = (short)(samples[i] * (i / 2) / fade);
+                samples[j] = (short)(samples[j] * (i / 2) / fade);
+            }
+            return samples;
+        }
+
+        public static void Export(string file, short[] data, int start, int length)
+        {
+            var samples = Selection(data, start, length);
+            string temp = Path.Combine(Path.GetDirectoryName(file), Guid.NewGuid().ToString("N") + ".mp3");
+            try
+            {
+                lock (Encoder) Mp3.Write(temp, samples);
+                if (new FileInfo(temp).Length > 512000)
+                    throw new IOException("Encoded file exceeds Discord's size limit.");
+                File.Move(temp, file);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+
+        static void Header(BinaryWriter w, int bytes)
+        {
+            w.Write(0x46464952); w.Write(36 + bytes); w.Write(0x45564157);
+            w.Write(0x20746D66); w.Write(16); w.Write((short)1); w.Write((short)2);
+            w.Write(Rate); w.Write(Rate * 4); w.Write((short)4); w.Write((short)16);
+            w.Write(0x61746164); w.Write(bytes);
+        }
+
+        public static void WriteWave(string path, short[] samples)
+        {
+            using (var f = new BinaryWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)))
+            {
+                int size = samples.Length * 2;
+                Header(f, size);
+                byte[] chunk = new byte[65536];
+                for (int pos = 0; pos < size; pos += chunk.Length)
+                {
+                    int bytes = Math.Min(chunk.Length, size - pos);
+                    Buffer.BlockCopy(samples, pos, chunk, 0, bytes);
+                    f.Write(chunk, 0, bytes);
+                }
+            }
+        }
+
+        public static MemoryStream Preview(short[] data)
+        {
+            byte[] bytes = new byte[44 + data.Length * 2];
+            var stream = new MemoryStream(bytes);
+            Header(new BinaryWriter(stream), data.Length * 2);
+            Buffer.BlockCopy(data, 0, bytes, 44, data.Length * 2);
+            stream.Position = 0;
+            return stream;
+        }
+
+        // The editor reads JohnClipper's own fixed-format PCM originals only.
+        public static short[] ReadWave(string path)
+        {
+            using (var f = new BinaryReader(File.OpenRead(path)))
+            {
+                if (f.ReadInt32() != 0x46464952 || f.ReadInt32() != f.BaseStream.Length - 8 ||
+                    f.ReadInt32() != 0x45564157 || f.ReadInt32() != 0x20746D66 || f.ReadInt32() != 16 ||
+                    f.ReadInt16() != 1 || f.ReadInt16() != 2 || f.ReadInt32() != Rate ||
+                    f.ReadInt32() != Rate * 4 || f.ReadInt16() != 4 || f.ReadInt16() != 16 ||
+                    f.ReadInt32() != 0x61746164)
+                    throw new InvalidDataException("Expected a JohnClipper stereo WAV.");
+                int size = f.ReadInt32();
+                if (size <= 0 || size % 4 != 0 || size > 120 * Rate * 4 || size != f.BaseStream.Length - 44)
+                    throw new InvalidDataException("Invalid recording length.");
+                var data = new short[size / 2];
+                Buffer.BlockCopy(f.ReadBytes(size), 0, data, 0, size);
+                return data;
+            }
+        }
+    }
+}

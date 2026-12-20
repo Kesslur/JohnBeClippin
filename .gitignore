@@ -1,0 +1,8 @@
+/build/
+/JohnClipper.exe
+*.pdb
+*.mp3
+*.wav
+*.zip
+Settings.xml
+.vs/
