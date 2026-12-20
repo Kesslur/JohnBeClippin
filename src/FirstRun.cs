@@ -24,6 +24,7 @@ namespace JohnBeClippin
             Window window;
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 window = (Window)XamlReader.Load(stream);
+            Brand.Apply(window);
             window.Title = "JohnBeClippin · Choose your clips folder";
             window.ResizeMode = ResizeMode.NoResize;
             window.Width = Math.Min(536, SystemParameters.WorkArea.Width);

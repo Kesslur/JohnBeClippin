@@ -76,6 +76,65 @@ namespace JohnBeClippin
 
         public bool IsMeter;
 
+        // A separate visual moves above the cached waveform. The 119 peak bars
+        // and selection do not have to be redrawn on each playback tick.
+        DrawingVisual marker;
+        double markerHeight;
+        internal static readonly Brush MarkerColor = ColorOf(255,195,98);
+        internal int Playhead { get; private set; }
+
+        public Wave() { Playhead = -1; }
+
+        protected override int VisualChildrenCount { get { return marker == null ? 0 : 1; } }
+        protected override Visual GetVisualChild(int index)
+        {
+            if (index != 0 || marker == null) throw new ArgumentOutOfRangeException("index");
+            return marker;
+        }
+
+        protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+        {
+            base.OnRenderSizeChanged(sizeInfo);
+            if (Playhead >= 0) ShowPosition(Playhead);
+        }
+
+        internal void ShowPosition(int frame)
+        {
+            Playhead = frame < 0 || frame > frames || frames == 0 ? -1 : frame;
+            if (Playhead < 0 || ActualWidth < 1 || ActualHeight < 1)
+            {
+                if (marker != null) marker.Opacity = 0;
+                return;
+            }
+            if (marker == null)
+            {
+                marker = new DrawingVisual();
+                AddVisualChild(marker);
+            }
+            if (markerHeight != ActualHeight)
+            {
+                markerHeight = ActualHeight;
+                using (var dc = marker.RenderOpen())
+                {
+                    dc.PushOpacity(.65);
+                    dc.DrawRectangle(Brushes.Black,null,new Rect(-2,0,4,markerHeight));
+                    dc.Pop();
+                    dc.DrawRectangle(MarkerColor,null,new Rect(-1,0,2,markerHeight));
+                    var pointer = new StreamGeometry();
+                    using (var p = pointer.Open())
+                    {
+                        p.BeginFigure(new Point(-5,0),true,true);
+                        p.LineTo(new Point(5,0),true,false);
+                        p.LineTo(new Point(0,6),true,false);
+                    }
+                    pointer.Freeze();
+                    dc.DrawGeometry(MarkerColor,null,pointer);
+                }
+            }
+            marker.Offset = new Vector(Math.Max(1,Math.Min(ActualWidth-1,ActualWidth*frame/frames)),0);
+            marker.Opacity = 1;
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
             double w = ActualWidth, h = ActualHeight;

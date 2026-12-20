@@ -56,9 +56,9 @@ namespace JohnBeClippin
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
                 Window = (Window)XamlReader.Load(stream);
             Window.Height = Math.Min(Window.Height, SystemParameters.WorkArea.Height - 10);
-            var icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-            Window.Icon = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,
-                System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+            Brand.Apply(Window);
+            var icon = Brand.TrayIcon();
+            if (!offline) PlaybackOutput = AudioPlayback.Run;
             Audio = new Recorder(settings.Seconds) { Separate = settings.Separate, MicMode = settings.Mode,
                 MicId = settings.Device, IsHeld = TalkHeld };
             Box("Wave").Child = live;
@@ -73,7 +73,7 @@ namespace JohnBeClippin
                 CreateTray(icon);
                 monitor = new Discovery(Window.Dispatcher, Discover);
                 if (!settings.Paused) Audio.Resume();
-                monitor.Update(Audio, settings.DiscordAuto);
+                monitor.Update(Audio, settings.DiscordAuto && settings.DiscordEnabled);
                 Sync();
                 if (hotkeyError != null || settingsError != null) Toast(hotkeyError ?? settingsError);
             };
@@ -134,6 +134,8 @@ namespace JohnBeClippin
             On("Talk", () => BeginBinding(2));
             On("DiscordTalk", () => BeginBinding(3));
             On("DiscordAuto", ToggleDiscordAuto);
+            On("ToggleDiscord", () => ToggleTalk(true));
+            On("ToggleGame", () => ToggleTalk(false));
             On("ClearDiscord", () => ClearTalk(true));
             On("ClearGame", () => ClearTalk(false));
             On("Device", SelectDevice);
@@ -220,7 +222,7 @@ namespace JohnBeClippin
         {
             try { settings.Save(); settingsError = null; }
             catch (Exception e) { settingsError = "Could not store your settings. " + e.Message; }
-            if (monitor != null) monitor.Update(Audio, settings.DiscordAuto);
+            if (monitor != null) monitor.Update(Audio, settings.DiscordAuto && settings.DiscordEnabled);
             Sync();
         }
 
@@ -362,7 +364,7 @@ namespace JohnBeClippin
             bool fallback = Audio.EndpointOnly;
             Audio.DiscoveryError = state.Error;
             Audio.Refresh(state.Apps, state.Output, inputChanged);
-            if (!fallback && Audio.EndpointOnly) monitor.Update(Audio, settings.DiscordAuto);
+            if (!fallback && Audio.EndpointOnly) monitor.Update(Audio, settings.DiscordAuto && settings.DiscordEnabled);
             if (Window.IsVisible) Sync();
         }
 

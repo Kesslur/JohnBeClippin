@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Media;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -8,7 +7,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace JohnBeClippin
 {
@@ -24,11 +22,8 @@ namespace JohnBeClippin
             internal TrackOverview Source;
         }
 
-        SoundPlayer player;
-        MemoryStream stream;
-        DispatcherTimer playTimer;
-        Button playing;
-        string currentPreview;
+        TextBlock trackLabel;
+        Button playFull;
         Clip editing;
         Lane[] lanes;
         Lane selected;
@@ -42,43 +37,6 @@ namespace JohnBeClippin
         Slider length;
         bool updating;
         CancellationTokenSource pendingRead;
-
-        void StopPreview()
-        {
-            if (playTimer != null) { playTimer.Stop(); playTimer = null; }
-            if (player != null) { player.Stop(); player.Dispose(); player = null; }
-            if (stream != null) { stream.Dispose(); stream = null; }
-            if (playing != null) { playing.Content = currentPreview == null ? "Preview" : "\uE768"; playing = null; }
-            currentPreview = null;
-        }
-
-        void PlayClip(Clip clip, Button control)
-        {
-            if (currentPreview == clip.Folder) { StopPreview(); return; }
-            try
-            {
-                var data = Clips.ReadWave(clip.Tracks[0]);
-                int start = Clips.AutoStart(data);
-                Play(Clips.Selection(data,start,Math.Min(Clips.Limit,data.Length / 2 - start)),control);
-                control.Content = "\uE71A";
-                currentPreview = clip.Folder;
-            }
-            catch (Exception e) { Toast(e.Message); }
-        }
-
-        void Play(short[] data, Button control)
-        {
-            StopPreview();
-            stream = Clips.Preview(data);
-            player = new SoundPlayer(stream);
-            player.Load();
-            player.Play();
-            playing = control;
-            if (playing != null) playing.Content = "Stop";
-            playTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(data.Length / 88200.0 + .1) };
-            playTimer.Tick += delegate { StopPreview(); };
-            playTimer.Start();
-        }
 
         void ClearEditor()
         {
@@ -141,8 +99,10 @@ namespace JohnBeClippin
             var panel = new StackPanel();
             root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(14,15,14,13), Child = panel });
             var heading = new DockPanel { Margin = new Thickness(10,0,lanes.Length > 5 ? 22 : 10,10) };
-            var trackLabel = Text(lanes.Length == 1 ? "1 track" : lanes.Length + " tracks");
+            trackLabel = Text(lanes.Length == 1 ? "1 track" : lanes.Length + " tracks");
+            root.RegisterName("PlaybackTime",trackLabel);
             trackLabel.Width = 146;
+            trackLabel.Height = 20;
             trackLabel.FontWeight = FontWeights.SemiBold;
             heading.Children.Add(trackLabel);
             var ruler = new Grid();
@@ -173,7 +133,7 @@ namespace JohnBeClippin
                     name == "Microphone" ? "\uE720" : "\uECAA";
                 var btn = lane.Label = Button("", () => SelectLane(lane), "Quiet");
                 root.RegisterName("Track"+i,btn);
-                btn.ToolTip = "Select " + name + " for preview and export";
+                btn.ToolTip = "Select " + name + " for playback and export";
                 btn.Width = 146;
                 btn.IsEnabled = false;
                 btn.Padding = new Thickness(4,0,5,0);
@@ -290,16 +250,22 @@ namespace JohnBeClippin
             controls.Children.Add(length);
             panel.Children.Add(controls);
             var actions = new DockPanel();
-            preview = Button("Preview",PreviewSelection);
-            preview.Width = 155;
-            preview.Margin = new Thickness(0,0,14,0);
+            playFull = Button("Play", () => PlayEditor(false));
+            playFull.Width = 91;
+            playFull.Margin = new Thickness(0,0,9,0);
+            root.RegisterName("Play",playFull);
+            preview = Button("Preview", () => PlayEditor(true));
+            preview.Width = 111;
+            preview.Margin = new Thickness(0,0,12,0);
+            root.RegisterName("Preview",preview);
             export = Button("",Export,"Primary");
             root.RegisterName("Export",export);
             export.Height = 44;
             exportName = Text("Export MP3");
-            exportName.MaxWidth = 350;
+            exportName.MaxWidth = 318;
             export.Content = exportName;
-            preview.IsEnabled = export.IsEnabled = false;
+            playFull.IsEnabled = preview.IsEnabled = export.IsEnabled = false;
+            actions.Children.Add(playFull);
             actions.Children.Add(preview);
             actions.Children.Add(export);
             panel.Children.Add(actions);
@@ -335,7 +301,7 @@ namespace JohnBeClippin
                         {
                             rulerMid.Text = (frames/88200.0).ToString("0.##") + "s";
                             rulerEnd.Text = (frames/44100.0).ToString("0.##") + "s";
-                            length.IsEnabled = preview.IsEnabled = export.IsEnabled = true;
+                            length.IsEnabled = playFull.IsEnabled = preview.IsEnabled = export.IsEnabled = true;
                             SelectLane(lane);
                             SetRange(lane.Wave.Start,lane.Wave.End);
                         }
@@ -386,7 +352,9 @@ namespace JohnBeClippin
             Highlight(selected);
             exportName.Text = editing.Imported ? "Export Soundboard MP3" : "Export " + lane.Title + " MP3";
             export.ToolTip = exportName.Text;
-            preview.ToolTip = "Preview " + lane.Title;
+            playFull.ToolTip = "Play " + lane.Title + " from start to finish";
+            preview.ToolTip = "Play only the highlighted selection (up to 4.9 seconds)";
+            AutomationProperties.SetName(playFull, "Play full " + lane.Title);
             AutomationProperties.SetName(export, exportName.Text);
             AutomationProperties.SetName(preview, "Preview " + lane.Title);
         }
@@ -414,7 +382,11 @@ namespace JohnBeClippin
             else if (e.Key == Key.Space)
             {
                 SelectLane(lane);
-                if (!e.IsRepeat) PreviewSelection();
+                if (!e.IsRepeat)
+                {
+                    if (playback != null) StopPreview();
+                    else PlayEditor(true);
+                }
             }
             else return;
             e.Handled = true;
@@ -430,7 +402,8 @@ namespace JohnBeClippin
 
         void SetRange(int start, int end)
         {
-            StopPreview();
+            // Full playback can keep running while the user adjusts the cut.
+            if (playback != null && playback.Control == preview) StopPreview();
             foreach (var lane in lanes)
             {
                 if (!lane.Wave.HasPeaks) continue;
@@ -460,19 +433,6 @@ namespace JohnBeClippin
             range.Text = String.Format("Selection   {0:0.00}s  –  {1:0.00}s",start/44100.0,end/44100.0);
             duration.Text = String.Format("{0:0.00}s  /  4.90s",length.Value);
             updating = false;
-        }
-
-        void PreviewSelection()
-        {
-            if (selected == null) return;
-            if (playing == preview) { StopPreview(); return; }
-            try
-            {
-                var wave = selected.Wave;
-                var data = selected.Source.ReadCut(wave.Start,wave.End-wave.Start);
-                Play(Clips.Selection(data,0,data.Length/2),preview);
-            }
-            catch (Exception e) { Toast(e.Message); }
         }
 
         async void Export()

@@ -95,6 +95,23 @@ namespace JohnBeClippin
             }
         }
 
+        internal Stream FullTrack()
+        {
+            // The imported buffer is immutable and already in playback format.
+            if (importedPcm != null) return new PcmStream(importedPcm);
+            var file = File.OpenRead(path);
+            try
+            {
+                using (var f = new BinaryReader(file,System.Text.Encoding.UTF8,true))
+                {
+                    if (Clips.ValidateWave(f) / 4 != Frames || File.GetLastWriteTimeUtc(path) != modified)
+                        throw new InvalidDataException("The selected track has changed. Reopen the clip.");
+                }
+                return file; // positioned directly after the WAV header
+            }
+            catch { file.Dispose(); throw; }
+        }
+
         public short[] ReadCut(int start, int count)
         {
             if (importedPcm != null)

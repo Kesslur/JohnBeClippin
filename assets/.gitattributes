@@ -1,0 +1,2 @@
+# Preserve the exact supplied SVG bytes for its embedded provenance.
+johnbeclippin-full.svg -text

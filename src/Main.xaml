@@ -120,13 +120,7 @@
       <Grid.RowDefinitions><RowDefinition Height="68"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid x:Name="Header" Background="Transparent" Margin="22,0,10,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Width="33" Height="33" CornerRadius="9">
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#C9BBFF" Offset="0"/><GradientStop Color="#9570FF" Offset="1"/></LinearGradientBrush>
-            </Border.Background>
-            <Path Stroke="#1C1334" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                  Data="M6.5 15V18 M11.5 11V22 M16.5 6.5V26.5 M21.5 12V21 M26.5 15V18"/>
-          </Border>
+          <Image x:Name="BrandIcon" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/>
           <TextBlock Text="JohnBeClippin" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="11,0,0,1"/>
         </StackPanel>
         <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -245,7 +239,15 @@
                       <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
                       <ColumnDefinition Width="Auto"/><ColumnDefinition/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Small}" Text="Discord" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button x:Name="ToggleDiscord" Grid.Column="0" Style="{StaticResource Quiet}" Margin="-4,0,5,0" Padding="4,0" Height="38"
+                            AutomationProperties.Name="Enable Discord push to talk">
+                      <StackPanel Orientation="Horizontal">
+                        <Border x:Name="DiscordSwitch" Width="30" Height="17" CornerRadius="9" VerticalAlignment="Center" Background="{StaticResource Accent}">
+                          <Ellipse x:Name="DiscordKnob" Width="11" Height="11" Fill="#1C1433" Margin="3" HorizontalAlignment="Right"/>
+                        </Border>
+                        <TextBlock x:Name="DiscordSwitchLabel" Text="Discord" VerticalAlignment="Center" Margin="7,0,0,0" FontSize="13"/>
+                      </StackPanel>
+                    </Button>
                     <Grid Grid.Column="1">
                       <Button x:Name="DiscordTalk" Height="38" AutomationProperties.Name="Set Discord push to talk"/>
                       <Button x:Name="ClearDiscord" Style="{StaticResource ClearKey}" ToolTip="Clear Discord shortcut and turn off Auto" AutomationProperties.Name="Clear Discord shortcut"/>
@@ -256,7 +258,15 @@
                         <TextBlock Text="Auto" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
-                    <TextBlock Grid.Column="3" Style="{StaticResource Small}" Text="In-game" VerticalAlignment="Center" Margin="23,0,10,0"/>
+                    <Button x:Name="ToggleGame" Grid.Column="3" Style="{StaticResource Quiet}" Margin="12,0,5,0" Padding="4,0" Height="38"
+                            AutomationProperties.Name="Enable in-game push to talk">
+                      <StackPanel Orientation="Horizontal">
+                        <Border x:Name="GameSwitch" Width="30" Height="17" CornerRadius="9" VerticalAlignment="Center" Background="{StaticResource Accent}">
+                          <Ellipse x:Name="GameKnob" Width="11" Height="11" Fill="#1C1433" Margin="3" HorizontalAlignment="Right"/>
+                        </Border>
+                        <TextBlock x:Name="GameSwitchLabel" Text="In-game" VerticalAlignment="Center" Margin="7,0,0,0" FontSize="13"/>
+                      </StackPanel>
+                    </Button>
                     <Grid Grid.Column="4">
                       <Button x:Name="Talk" Height="38" AutomationProperties.Name="Set in-game push to talk"/>
                       <Button x:Name="ClearGame" Style="{StaticResource ClearKey}" ToolTip="Clear in-game shortcut" AutomationProperties.Name="Clear in-game shortcut"/>

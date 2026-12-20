@@ -14,6 +14,8 @@ namespace JohnBeClippin
         public int TalkKey; // In-game. Preserve the original XML field on upgrade.
         public int DiscordKey; // Manual shortcut only. Auto reads the current Discord setting.
         public bool DiscordAuto = true;
+        public bool DiscordEnabled = true;
+        public bool GameEnabled = true;
         internal bool NeedsFolder;
         public int Mode;
         public bool Separate = true;
@@ -79,6 +81,8 @@ namespace JohnBeClippin
                 if (Shortcuts.Valid(key,false)) s.Hotkey = key;
                 if (Shortcuts.Valid(talk,true) && talk != s.Hotkey) s.TalkKey = talk;
                 s.DiscordAuto = Flag(root,"DiscordAuto",true);
+                s.DiscordEnabled = Flag(root,"DiscordEnabled",true);
+                s.GameEnabled = Flag(root,"GameEnabled",true);
                 if (Shortcuts.Valid(discord,true) && discord != s.Hotkey) s.DiscordKey = discord;
                 s.Separate = Flag(root,"Separate",true);
                 s.StartWithWindows = Flag(root,"StartWithWindows",true);

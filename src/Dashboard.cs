@@ -187,11 +187,11 @@ namespace JohnBeClippin
                 DockPanel.SetDock(folder,Dock.Right);
                 row.Children.Add(folder);
                 var play = new Button { Content = "\uE768" };
-                play.Click += delegate { PlayClip(clip, play); };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(play, "PlayClip");
                 play.Width = play.Height = 38;
                 play.FontFamily = new FontFamily("Segoe MDL2 Assets");
                 play.Padding = new Thickness(0);
-                play.ToolTip = "Preview the Soundboard selection";
+                play.ToolTip = "Play the full clip";
                 play.Margin = new Thickness(0,0,12,0);
                 DockPanel.SetDock(play,Dock.Left);
                 row.Children.Add(play);
@@ -208,6 +208,14 @@ namespace JohnBeClippin
                 names.ToolTip = names.Text;
                 names.Margin = new Thickness(0,2,0,0);
                 lines.Children.Add(names);
+                var progress = new LibraryProgress(lines,names,play);
+                play.Click += delegate { PlayClip(clip,progress); };
+                if (currentPreview == clip.Folder)
+                {
+                    playback.Library = progress;
+                    progress.SetPlaying(true);
+                    UpdatePlayhead();
+                }
                 row.Children.Add(lines);
                 if (library.Children.Count > 0) library.Children.Add(new Border { Height=1, Background = Color("Rule") });
                 library.Children.Add(row);

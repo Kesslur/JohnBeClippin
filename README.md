@@ -19,9 +19,19 @@ The recorder and editor below show generated test audio. The mic starts off on a
 
 ![JohnBeClippin showing two app channels and the push-to-talk setting](docs/home.png)
 
-![Selecting the Discord track from five synchronized waveforms](docs/editor.png)
+## Listen to a clip
 
-With a track focused, use **↑** or **↓** to switch sources, **←** or **→** to move by 0.1 seconds, **Shift** with those arrows to move by 0.01 seconds, and **Space** to preview. **Esc** returns to the clip list.
+The play button beside a recent clip plays the full recording and shows progress below its name. Open **Trim & export** to listen to individual tracks.
+
+- **Play** starts the selected track at the beginning and continues to the end. You can adjust the selection as you listen.
+- **Preview** plays exactly the highlighted section, up to 4.9 seconds. Changing the selection stops that preview.
+- The amber line and clock follow the audio across all tracks. The fine-trim view shows the same line while playback is inside its time range. Click **Stop** to end playback.
+
+![Editor with separate Play and Preview buttons](docs/editor-idle.png)
+
+![The amber playhead aligned across five tracks during preview](docs/editor.png)
+
+With a track focused, use **↑** or **↓** to switch sources, **←** or **→** to move by 0.1 seconds, **Shift** with those arrows to move by 0.01 seconds, and **Space** to preview or stop playback. **Esc** returns to the clip list.
 
 ## Open a clip to trim
 
@@ -61,6 +71,10 @@ When upgrading from JohnClipper, close the previous app first so it releases the
 
 **Off** releases the microphone. **Open mic** includes the selected input continuously. **Push to talk** keeps the device open and includes mic audio while either shortcut is held. Both shortcuts control the same microphone track. Holding both at once records the audio once. The recorder never sends keystrokes to Discord or your game.
 
+Use the switches beside **Discord** and **In-game** to enable either shortcut alone or both together. Turning a switch off keeps its key and Auto preference. Both switches remember their state after a restart. With both off, neither shortcut records your voice. Select **Off** in the microphone menu to release the device.
+
+![Discord enabled with the saved in-game key switched off](docs/discord-only.png)
+
 - **Discord** defaults to **Auto**. When push to talk is active, JohnBeClippin follows the default shortcut saved by the Discord Phoenix desktop client in **Voice & Video**. Give it a few seconds after changing the key. Discord’s Mouse 3 and Mouse 4 correspond to Windows Mouse 4 (Back) and Mouse 5 (Forward).
 - **In-game** is optional. Click it and press your game's talk key. Change either slot with a key, key combination, middle click or side button. Press **Esc** to cancel or click **×** to clear a slot. Setting or clearing Discord manually turns off **Auto**. Click **Auto** to follow Discord again.
 - Auto reads the local voice preference in `%APPDATA%\discord\phoenix\roaming_prefs.json` while recording in push-to-talk mode. It never modifies Discord. Other clients, voice-activity mode, unsupported combinations or format changes can leave the Discord slot unassigned. Use **Set key** in that case. Pick a different save hotkey if one overlaps a talk key.
@@ -79,21 +93,24 @@ When upgrading from JohnClipper, close the previous app first so it releases the
 - Windows [captures process trees](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params). Audio that an app has already mixed, including different people in a Discord call or tabs in one browser, can share one track.
 - For separate speaker recordings in a server voice channel, get everyone's permission and use a dedicated bot such as [Craig](https://craig.chat/get-started/). That recording happens separately from this app. [Discord does not allow bots to join group DMs](https://docs.discord.com/developers/topics/oauth2#bot-users).
 - A new or very brief sound may begin before Windows reports its app. Check **PC audio** for the start of the sound, Windows notifications, and other audio without an identifiable app. Protected content and exclusive audio paths may be unavailable.
-- If Windows cannot open the all-output stream, the app reports the fallback to the default playback device. In this mode previews and confirmation sounds can also be captured in later clips. Use headphones to avoid acoustic echo when using a microphone.
+- If Windows cannot open the all-output stream, the app reports the fallback to the default playback device. In this mode playback and confirmation sounds can also be captured in later clips. Use headphones to avoid acoustic echo when using a microphone.
 - If the mic cannot start, check the selected device and **Settings → Privacy & security → Microphone** in Windows. On Windows N, MP3 export may need the Media Feature Pack. WAVs are written first.
 
 ## Build and verify
 
-Run these PowerShell commands from the project folder on Windows 11 x64 with .NET Framework 4.8 or newer. The build uses the Windows Framework C# compiler and WPF. It needs no package downloads.
+Run these PowerShell commands from the project folder on Windows 11 x64 with .NET Framework 4.8 or newer. The build uses the Windows Framework C# compiler and WPF. It needs no package downloads. The executable, tray and windows share the artwork in [assets](assets). To regenerate the multi-resolution icon from the supplied SVG, run **.\assets\MakeIcon.ps1** in Windows PowerShell.
 
 ```powershell
 .\build.ps1
 .\build.ps1 -Test
 .\build.ps1 -Stress
+.\build.ps1 -PlaybackTest
 .\build.ps1 -RecycleTest
 .\build.ps1 -Hardware
 ```
 
 **-Test** exercises replay timing, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, synchronized trimming, file decoding, imported crops and simulated confirmation sounds. To test a short quiet chime on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+
+**-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
 **-Stress** uses synthetic audio and temporary files for buffer resizing, concurrent saves, rapid editor changes, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

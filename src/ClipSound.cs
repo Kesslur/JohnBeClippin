@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace JohnBeClippin
@@ -77,84 +76,13 @@ namespace JohnBeClippin
             return samples;
         }
 
-        // Run on a worker. A separate waveOut handle leaves the editor's
-        // SoundPlayer preview alone. Hold the header and PCM until completion.
-        internal static unsafe void Play(short[] samples, CancellationToken cancel)
+        // Each run has its own output handle, so a confirmation never
+        // interrupts a track the user is playing in the editor.
+        internal static void Play(short[] samples, CancellationToken cancel)
         {
             Validate(samples);
-            cancel.ThrowIfCancellationRequested();
-            const uint Mapper = 0xffffffff, CallbackEvent = 0x50000;
-            const int Done = 1, InQueue = 16;
-            var format = new WaveFormat { Tag = 1, Channels = 2, Rate = Rate,
-                BytesPerSecond = Rate * 4, Align = 4, Bits = 16 };
-            using (var signal = new AutoResetEvent(false))
-            fixed (short* pcm = samples)
-            {
-                var header = new WaveHeader { Data = (IntPtr)pcm, Bytes = checked(samples.Length * 2) };
-                int size = sizeof(WaveHeader);
-                IntPtr device;
-                Check(waveOutOpen(out device, Mapper, ref format,
-                    signal.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CallbackEvent));
-                try
-                {
-                    Check(waveOutPrepareHeader(device, &header, size));
-                    try
-                    {
-                        Check(waveOutWrite(device, &header, size));
-                        int wait = 2000 + (int)(samples.Length * 500L / Rate);
-                        var handles = new WaitHandle[] { signal, cancel.WaitHandle };
-                        while ((header.Flags & Done) == 0)
-                        {
-                            int result = WaitHandle.WaitAny(handles,wait);
-                            if (result == 1) return; // Reset and release the old cue before the next one.
-                            if (result == WaitHandle.WaitTimeout && (header.Flags & Done) == 0)
-                                throw new TimeoutException("The playback device did not finish the clip sound.");
-                        }
-                    }
-                    finally
-                    {
-                        if ((header.Flags & InQueue) != 0) waveOutReset(device);
-                        // If a driver is still returning the buffer after a reset,
-                        // keep the pinned data valid until it releases the header.
-                        while (waveOutUnprepareHeader(device, &header, size) == 33) // WAVERR_STILLPLAYING
-                            signal.WaitOne(100);
-                    }
-                }
-                finally { waveOutClose(device); }
-            }
+            using (var stream = new PcmStream(samples))
+                AudioPlayback.Run(stream,samples.Length/2,delegate { },cancel);
         }
-
-        static void Check(int result)
-        {
-            if (result != 0) throw new InvalidOperationException(
-                "Windows could not play the clip sound. Check your output device (error " + result + ").");
-        }
-
-        [StructLayout(LayoutKind.Sequential, Pack = 2)]
-        struct WaveFormat
-        {
-            internal ushort Tag, Channels;
-            internal int Rate, BytesPerSecond;
-            internal ushort Align, Bits, Extra;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct WaveHeader
-        {
-            internal IntPtr Data;
-            internal int Bytes, Recorded;
-            internal IntPtr User;
-            internal volatile int Flags;
-            internal int Loops;
-            internal IntPtr Next, Reserved;
-        }
-
-        [DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr device, uint id, ref WaveFormat format,
-            IntPtr callback, IntPtr instance, uint flags);
-        [DllImport("winmm.dll")] static extern unsafe int waveOutPrepareHeader(IntPtr device, WaveHeader* header, int size);
-        [DllImport("winmm.dll")] static extern unsafe int waveOutWrite(IntPtr device, WaveHeader* header, int size);
-        [DllImport("winmm.dll")] static extern unsafe int waveOutUnprepareHeader(IntPtr device, WaveHeader* header, int size);
-        [DllImport("winmm.dll")] static extern int waveOutReset(IntPtr device);
-        [DllImport("winmm.dll")] static extern int waveOutClose(IntPtr device);
     }
 }

@@ -34,6 +34,47 @@ internal static class UiProbe
         Check(ok(),message);
     }
 
+    // Hold a synthetic device open at a known sample position. Comparing the
+    // actual PCM catches a player that moves the cursor but plays the wrong cut.
+    sealed class Device
+    {
+        public short[] Heard;
+        public volatile Action<int> Advance;
+        public volatile bool Finish, Stopped;
+
+        public void Run(Stream input, int frames, Action<int> report, System.Threading.CancellationToken cancel)
+        {
+            try
+            {
+                var bytes = new byte[frames * 4];
+                int offset = 0;
+                while (offset < bytes.Length)
+                {
+                    int got = input.Read(bytes,offset,Math.Min(1373,bytes.Length-offset));
+                    Check(got > 0,"PCM streaming ended early");
+                    offset += got;
+                }
+                Heard = new short[frames * 2];
+                Buffer.BlockCopy(bytes,0,Heard,0,bytes.Length);
+                report(0);
+                Advance = report;
+                for (int i = 0; i < 2000 && !Finish; i++) if (cancel.WaitHandle.WaitOne(5)) return;
+                report(frames);
+            }
+            finally { Stopped = true; }
+        }
+    }
+
+    static Device Start(Shell shell, Button button, short[] expected)
+    {
+        var output = new Device();
+        shell.PlaybackOutput = output.Run;
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Until(() => output.Advance != null,"Device started");
+        Check(output.Heard.SequenceEqual(expected),"Play or Preview received incorrect PCM");
+        return output;
+    }
+
     static Channel Source(string name, int pid, long start, short[] samples)
     {
         var channel = new Channel(pid,name,null,15,null);
@@ -213,8 +254,21 @@ internal static class UiProbe
             Check(heard.Length == ClipSound.Make(0).Length,"Preview and save use the correct sound");
             ((Border)window.FindName("Notice")).Visibility = Visibility.Collapsed;
             Snap(window,"home");
+            Click(window,"ToggleGame");
+            Snap(window,"discord-only");
+            Click(window,"ToggleGame");
             var list = (StackPanel)window.FindName("Library");
             var row = list.Children.OfType<DockPanel>().Single();
+            var libraryButton = row.Children.OfType<Button>().Single(b =>
+                System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "PlayClip");
+            var libraryOutput = Start(shell,libraryButton,Clips.ReadWave(clip.Tracks[0]));
+            libraryOutput.Advance(5*History.Rate);
+            var bar = row.Children.OfType<StackPanel>().Single().Children.OfType<DockPanel>().Single()
+                .Children.OfType<ProgressBar>().Single();
+            Until(() => bar.Value > .3 && bar.Value < .5,"Move the library position line");
+            Snap(window,"library-play");
+            libraryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => libraryOutput.Stopped,"Stop library playback");
             var trash = row.Children.OfType<Button>().Single(b =>
                 System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "DeleteClip");
             trash.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -237,10 +291,36 @@ internal static class UiProbe
             int begin = lanes[0].Start;
             ((Button)editor.FindName("Track2")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(lanes[2].IsSelected && !lanes[0].IsSelected && lanes[2].Start == begin,"Select app without losing range");
+            var fullButton = (Button)editor.FindName("Play");
+            var previewButton = (Button)editor.FindName("Preview");
+            var chosenPcm = Clips.ReadWave(clip.Tracks[2]);
+            Snap(window,"editor-idle");
+            var all = Start(shell,fullButton,chosenPcm);
+            Check(chosenPcm.Length > 2*Clips.Limit,"Test full playback beyond the preview duration");
+            all.Advance(History.Rate);
+            Until(() => lanes.All(l => l.Playhead == History.Rate),"Moving playback line over all lanes");
+            all.Advance(6*History.Rate);
+            Until(() => lanes.All(l => l.Playhead == 6*History.Rate),"Whole-track line exceeds preview duration");
+            var part = Start(shell,previewButton,Clips.Selection(chosenPcm,begin,Clips.Limit));
+            Check(all.Stopped && fullButton.Content.ToString() == "Play", "Switch without overlapping playback");
+            all.Advance(0);
+            part.Advance(2*History.Rate);
+            Until(() => lanes.All(l => l.Playhead == begin + 2*History.Rate), "Offset playback from the trim start");
             Snap(window,"editor");
             var duration = (Slider)editor.FindName("Duration");
             duration.Value = 1.75;
             Check(lanes.All(w => w.Start == begin && w.End - w.Start == 77175),"Shared fine-grained trim");
+            Until(() => part.Stopped && lanes.All(w => w.Playhead < 0),"Changing trim stops a stale preview");
+            var shortCut = Start(shell,previewButton,Clips.Selection(chosenPcm,begin,77175));
+            shortCut.Finish = true;
+            Until(() => previewButton.Content.ToString() == "Preview" && lanes.All(w => w.Playhead < 0),
+                "Natural completion resets button and position");
+            var playWhileEditing = Start(shell,fullButton,chosenPcm);
+            duration.Value = 1.5;
+            duration.Value = 1.75;
+            playWhileEditing.Advance(History.Rate);
+            Until(() => !playWhileEditing.Stopped && lanes.All(l => l.Playhead == History.Rate),
+                "Full playback continues while moving the trim handles");
             var export = (Button)editor.FindName("Export");
             export.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ticks = 0;
@@ -276,6 +356,9 @@ internal static class UiProbe
             wave.Start = 2 * History.Rate;
             wave.End = wave.Start + History.Rate * 2;
             wave.Edited();
+            var importedPlay = Start(shell,(Button)editor.FindName("Play"),speech);
+            importedPlay.Advance(3*History.Rate);
+            Until(() => wave.Playhead == 3*History.Rate, "Imported full playback cursor");
             Snap(window,"import");
             ((Slider)editor.FindName("Duration")).Value = 1.25;
             var write = (Button)editor.FindName("Export");
@@ -305,9 +388,15 @@ internal static class UiProbe
             detail.End -= 4410;
             detail.Edited();
             Check(wave.End == 21 * History.Rate - 4410, "Fine trim updates full selection");
+            var detailed = Start(shell,(Button)editor.FindName("Preview"),
+                Clips.Selection(three,wave.Start,wave.End-wave.Start));
+            detailed.Advance(History.Rate);
+            Until(() => wave.Playhead == 20*History.Rate && detail.Playhead == 6*History.Rate,
+                "Detail and overview agree on the same absolute playback time");
             Snap(window,"detail");
             for (int j = 0; j < 15; j++) shell.OpenClip(j%2 == 0 ? other : output);
             shell.OpenClip(clip.Folder);
+            Until(() => detailed.Stopped,"Opening another clip cancels playback");
             Until(() => ((Wave)editor.FindName("Wave4")).HasPeaks, "Folder drop restores all tracks after rapid imports");
             shell.OpenClip(clip.Tracks[3]);
             Until(() => ((Wave)editor.FindName("Wave4")).HasPeaks, "Opening an original restores sibling tracks");
@@ -336,7 +425,7 @@ internal static class UiProbe
             window.Close();
             Check(Settings.Load(folder,folder).Seconds == 43,"Save typed duration on close");
             application.Shutdown();
-            Console.WriteLine("UI, custom sounds, success-only cues, imports, crops, rapid reopen, library and pause passed.");
+            Console.WriteLine("UI, whole-track playback, exact preview PCM, synchronized playheads, imports, rapid reopen, sound cues and pause passed.");
             return 0;
         }
         catch(Exception e) { Console.Error.WriteLine(e); return 1; }

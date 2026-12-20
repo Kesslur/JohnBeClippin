@@ -119,7 +119,7 @@ namespace JohnBeClippin
         }
 
         // Notify only after the save has been published. Cues have their own
-        // output handle, so they can never stop the editor's SoundPlayer.
+        // output handle, so they can never stop the editor's playback.
         async void PlayTone(bool previewSound)
         {
             var play = SoundOutput;

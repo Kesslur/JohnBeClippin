@@ -46,10 +46,37 @@ namespace JohnBeClippin
 
         internal void SetDetectedDiscord(int combo)
         {
-            if (!settings.DiscordAuto || settings.Mode != 2 || detectedDiscord == combo) return;
+            if (!settings.DiscordEnabled || !settings.DiscordAuto || settings.Mode != 2 || detectedDiscord == combo) return;
             detectedDiscord = combo;
             // Also update while hidden in the tray, where dashboard rendering stops.
             UpdateTalkKeys();
+        }
+
+        void ToggleTalk(bool discord)
+        {
+            CancelBinding();
+            if (discord)
+            {
+                settings.DiscordEnabled = !settings.DiscordEnabled;
+                // Auto must see a fresh discovery result after being re-enabled.
+                detectedDiscord = null;
+            }
+            else settings.GameEnabled = !settings.GameEnabled;
+            UpdateTalkKeys(); // close a disabled gate before writing settings
+            Changed();
+        }
+
+        void ShowTalkSwitch(string name, bool enabled)
+        {
+            Button toggle = Btn("Toggle" + name);
+            string status = enabled ? "On" : "Off";
+            toggle.ToolTip = status + " · Click to " + (enabled ? "disable" : "enable") +
+                (name == "Discord" ? " Discord" : " in-game") + " push to talk. The shortcut stays saved.";
+            System.Windows.Automation.AutomationProperties.SetItemStatus(toggle,status);
+            Box(name + "Switch").Background = enabled ? Color("Accent") : Color("Muted");
+            Find<FrameworkElement>(name + "Knob").HorizontalAlignment =
+                enabled ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            Label(name + "SwitchLabel").Foreground = enabled ? Color("Ink") : Color("Muted");
         }
 
         void ToggleDiscordAuto()
@@ -71,16 +98,17 @@ namespace JohnBeClippin
             Changed();
         }
 
-        void TalkLabel(string name, string clear, int combo, bool listening, bool auto)
+        void TalkLabel(string name, string clear, int combo, bool listening, bool auto, bool enabled)
         {
             Button button = Btn(name);
-            string label = combo == 0 ? "Set key" : Shortcuts.Label(combo);
+            button.IsEnabled = enabled;
+            string label = combo == 0 ? (enabled ? "Set key" : "Off") : Shortcuts.Label(combo);
             string caption = listening ? "Press key or mouse…" : label;
-            if (caption.Length > 20)
+            if (caption.Length > 16)
                 button.Content = new Viewbox { StretchDirection = StretchDirection.DownOnly,
                     Child = new TextBlock { Text = caption } };
             else button.Content = caption;
-            bool remove = !listening && combo != 0;
+            bool remove = enabled && !listening && combo != 0;
             Btn(clear).Visibility = Show(remove);
             button.Padding = new Thickness(5,0,remove ? 27 : 5,0);
             button.FontSize = caption.Length > 15 ? 12 : 14;
@@ -92,13 +120,19 @@ namespace JohnBeClippin
         void UpdateTalkKeys()
         {
             int game = settings.TalkKey, discord = DiscordKey;
-            bool conflict = Shortcuts.Conflicts(settings.Hotkey, discord);
-            bool gameConflict = Shortcuts.Conflicts(settings.Hotkey, game);
-            talkKeys = settings.Mode == 2 ? (gameConflict ? 0 : game) | ((conflict ? 0 : discord) << 11) : 0;
+            bool discordOn = settings.DiscordEnabled, gameOn = settings.GameEnabled;
+            bool conflict = discordOn && Shortcuts.Conflicts(settings.Hotkey, discord);
+            bool gameConflict = gameOn && Shortcuts.Conflicts(settings.Hotkey, game);
+            int gameGate = gameOn && !gameConflict ? game : 0;
+            int discordGate = discordOn && !conflict ? discord : 0;
+            talkKeys = settings.Mode == 2 ? gameGate | (discordGate << 11) : 0;
             bool auto = settings.DiscordAuto;
-            TalkLabel("Talk", "ClearGame", game, binding == 2, false);
-            TalkLabel("DiscordTalk", "ClearDiscord", discord, binding == 3, auto);
+            ShowTalkSwitch("Discord",discordOn);
+            ShowTalkSwitch("Game",gameOn);
+            TalkLabel("Talk", "ClearGame", game, binding == 2, false, gameOn);
+            TalkLabel("DiscordTalk", "ClearDiscord", discord, binding == 3, auto, discordOn);
             var follow = Btn("DiscordAuto");
+            follow.IsEnabled = discordOn;
             follow.Foreground = auto ? Color("Accent") : Color("Muted");
             follow.BorderBrush = auto ? Color("Accent") : Color("Rule");
             follow.Background = auto ? Color("Rule") : Brushes.Transparent;
@@ -106,14 +140,16 @@ namespace JohnBeClippin
                                      "Auto is off. Click to follow Discord’s default push-to-talk shortcut.";
             System.Windows.Automation.AutomationProperties.SetItemStatus(follow, auto ? "On" : "Off");
             string hint = null;
-            if (conflict || gameConflict)
+            if (!discordOn && !gameOn)
+                hint = "Both shortcuts are off. Turn on Discord or In-game to include your microphone.";
+            else if (conflict || gameConflict)
                 hint = (conflict ? "Discord" : "In-game") + " overlaps your save hotkey. Change one shortcut to enable both.";
-            else if (auto && detectedDiscord == 0)
+            else if (discordOn && auto && detectedDiscord == 0)
                 hint = "No Discord shortcut detected. Click Set key to assign one manually.";
-            else if (!auto && discord == 0 && game == 0)
-                hint = "Choose at least one shortcut to include your microphone.";
-            else if (auto && detectedDiscord == null && settings.Paused)
+            else if (discordOn && auto && detectedDiscord == null && settings.Paused)
                 hint = "Resume recording to check Discord’s shortcut.";
+            else if (!(discordOn && auto) && discordGate == 0 && gameGate == 0)
+                hint = "Choose a key for an enabled shortcut to include your microphone.";
             Label("TalkHint").Text = hint ?? "";
             Label("TalkHint").Visibility = Show(hint != null && settings.Mode == 2);
         }
