@@ -156,8 +156,9 @@ namespace JohnClipper
         public volatile bool Speaking;
         public long LastSeen, RetryAt;
         public bool Running { get { return cancel != null; } }
-        ManualResetEvent cancel;
+        volatile ManualResetEvent cancel;
         readonly Func<bool> gate;
+        long pressedAt;
 
         public Channel(int pid, string name, string id, int seconds, Func<bool> gate)
         {
@@ -169,6 +170,20 @@ namespace JohnClipper
             this.gate = gate;
         }
 
+        // Gate by both the assigned button and the capture timestamp. A delayed
+        // driver may deliver multiple pre-press packets while the key is down.
+        internal void Accept(long t, short[] data, int frames)
+        {
+            if (gate != null)
+            {
+                bool down = gate();
+                if (down && !Speaking) pressedAt = History.Now;
+                Speaking = down;
+                if (!down || History.Frame(t) < pressedAt) return;
+            }
+            Buffer.Append(t, data, frames);
+        }
+
         public void Start()
         {
             if (Running) return;
@@ -176,22 +191,9 @@ namespace JohnClipper
             var signal = cancel = new ManualResetEvent(false);
             var worker = new Thread(delegate()
             {
-                bool open = false;
                 try
                 {
-                    Wasapi.Run(Pid, DeviceId, signal, delegate(long t, short[] data, int frames)
-                    {
-                        if (gate != null)
-                        {
-                            bool down = gate();
-                            bool include = open && down;
-                            Speaking = open = down;
-                            // Skip the first packet after pressing and any packet
-                            // delivered after release. Never queue ungated samples.
-                            if (!include) return;
-                        }
-                        Buffer.Append(t, data, frames);
-                    }, delegate { Ready = true; });
+                    Wasapi.Run(Pid, DeviceId, signal, Accept, delegate { Ready = true; });
                     if (!signal.WaitOne(0)) Error = "Audio device disconnected.";
                 }
                 catch (Exception e) { if (!signal.WaitOne(0)) Error = e.Message; }

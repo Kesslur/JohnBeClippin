@@ -199,6 +199,33 @@ internal static class CoreProbe
         Check(Clip.Recent(root).Length == 3 && File.Exists(clip.MainMp3), "recover saved clips");
     }
 
+    static void MicChecks()
+    {
+        bool held = false;
+        var mic = new Channel(-1,"Voice",null,2,() => held);
+        var samples = Constant(441,500,510);
+        long past = History.Now - 44100;
+        mic.Accept(Stamp(past),samples,441);
+        Check(!mic.Speaking && !mic.Buffer.HasSignal(0),"PTT closed");
+        held = true;
+        mic.Accept(Stamp(past+441),samples,441);
+        mic.Accept(Stamp(past+882),samples,441);
+        Check(mic.Speaking && !mic.Buffer.HasSignal(0),"Ignore delayed pre-press packets");
+        long t = History.Now + 441;
+        mic.Accept(Stamp(t),samples,441);
+        held = false;
+        mic.Accept(Stamp(t+441),samples,441);
+        Equal(mic.Buffer.Read(t,441),samples,"PTT passes stereo while held");
+        Check(!mic.Speaking && !Clips.Audible(mic.Buffer.Read(t+441,441)),"PTT stops immediately");
+        var open = new Channel(-1,"Voice",null,2,null);
+        t = History.Now + 441;
+        open.Accept(Stamp(t),samples,441);
+        Equal(open.Buffer.Read(t,441),samples,"Open mic");
+        var silence = new History(2,0);
+        silence.Append(Stamp(t),Constant(441,1,-1),441);
+        Check(!silence.HasSignal(0),"Ignore PCM dither");
+    }
+
     [MTAThread]
     static int Main()
     {
@@ -207,6 +234,7 @@ internal static class CoreProbe
         try
         {
             HistoryChecks();
+            MicChecks();
             EditChecks();
             Directory.CreateDirectory(root);
             FileChecks(root);

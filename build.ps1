@@ -1,4 +1,4 @@
-param([switch]$Test)
+param([switch]$Test, [switch]$Hardware)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -56,11 +56,13 @@ $flags = @('/nologo','/optimize+','/unsafe','/platform:x64','/codepage:65001','/
 & $csc @flags @refs /target:winexe /out:JohnClipper.exe src\*.cs
 if ($LASTEXITCODE) { throw 'JohnClipper compilation failed' }
 Get-Item JohnClipper.exe | Select-Object FullName,Length
-if ($Test) {
-    foreach ($probe in @('CoreProbe','Mp3Probe','UiProbe')) {
-        & $csc @flags @refs /target:exe "/out:build\$probe.exe" "/main:$probe" src\*.cs "tests\$probe.cs"
-        if ($LASTEXITCODE) { throw "Could not compile $probe" }
-        & ".\build\$probe.exe"
-        if ($LASTEXITCODE) { throw "$probe failed" }
-    }
+$probes = @()
+if ($Test) { $probes += @('CoreProbe','Mp3Probe','UiProbe') }
+if ($Hardware) { $probes += @('DesktopProbe','DevicesProbe','WasapiProbe','DiscoveryProbe') }
+foreach ($probe in $probes) {
+    $entry = if ($probe -in @('WasapiProbe','DiscoveryProbe')) { "JohnClipper.$probe" } else { $probe }
+    & $csc @flags @refs /target:exe "/out:build\$probe.exe" "/main:$entry" src\*.cs "tests\$probe.cs"
+    if ($LASTEXITCODE) { throw "Could not compile $probe" }
+    & ".\build\$probe.exe"
+    if ($LASTEXITCODE) { throw "$probe failed" }
 }
