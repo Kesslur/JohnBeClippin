@@ -27,6 +27,67 @@ internal static class SaveStress
         if (!ok) throw new Exception(label);
     }
 
+    static Clip MissingMic(string root, int mode, bool held, bool unavailable, MicIssue expected)
+    {
+        var take = Sample(0);
+        take.Time = new DateTime(2026,3,1).AddSeconds((int)expected);
+        take.MicMode = mode;
+        take.MicHeld = held;
+        take.MicUnavailable = unavailable;
+        if (mode > 0) take.Mic = new Channel(-1,"Microphone",null,2,null);
+        var saved = Clips.Save(take,root);
+        var clip = Clip.Load(saved.Folder);
+        Check(clip.Tracks.Length == 2 && clip.MicStatus == expected && saved.MicStatus == expected,
+            "Reopen missing mic reason " + expected);
+        Check((expected == MicIssue.None) == (clip.MicNotice == null) && clip.MicNotice == saved.MicNotice,
+            "Only saved reasons show an explanation");
+        Check(File.Exists(Path.Combine(clip.Folder,Clip.MicStatusFile)) == (expected != MicIssue.None),
+            "Mic off must not produce a status file");
+        Check((saved.Warning != null) == (expected == MicIssue.HeldSilent || expected == MicIssue.Unavailable),
+            "Warn on failed input or silent hold only");
+        var request = new ClipRemoval(clip,root);
+        Check(request.Mp3s == 2 && request.Tracks == 2,"Mic status is not an audio track");
+        string target = null;
+        request.Execute(root,path => target = path);
+        Check(target == clip.Folder,"Valid status permits ordinary recycle");
+        return clip;
+    }
+
+    static void Reject(Action run)
+    {
+        try { run(); }
+        catch (IOException) { return; }
+        throw new Exception("Unrecognized or changed status must block removal");
+    }
+
+    static void MicNotes(string root)
+    {
+        MissingMic(root,0,false,false,MicIssue.None);
+        MissingMic(root,1,false,false,MicIssue.OpenSilent);
+        MissingMic(root,2,false,false,MicIssue.NoHold);
+        MissingMic(root,2,false,true,MicIssue.Unavailable);
+        var clip = MissingMic(root,2,true,false,MicIssue.HeldSilent);
+        var note = Path.Combine(clip.Folder,Clip.MicStatusFile);
+        var request = new ClipRemoval(clip,root);
+        var valid = File.ReadAllBytes(note);
+        Check(valid.Length == 5,"Bounded mic status");
+        var stamp = File.GetLastWriteTimeUtc(note);
+        var changed = (byte[])valid.Clone();
+        changed[4] = (byte)MicIssue.NoHold;
+        File.WriteAllBytes(note,changed);
+        File.SetLastWriteTimeUtc(note,stamp);
+        Reject(() => request.Execute(root,path => { throw new Exception("Stale deletion accepted"); }));
+        changed[4] = 255;
+        foreach (var bad in new[] { changed, new byte[5], valid.Take(4).ToArray(), new byte[65536] })
+        {
+            File.WriteAllBytes(note,bad);
+            var loaded = Clip.Load(clip.Folder);
+            Check(loaded.MicNotice == null && loaded.Tracks.Length == 2,"Ignore unrecognized status on open");
+            Reject(() => new ClipRemoval(loaded,root));
+        }
+        Console.WriteLine("Missing microphone explanations, warnings and safe deletion passed.");
+    }
+
     // Exercise the complete five-minute save with synthetic impulses and
     // silence. Read the WAV endpoints directly so the test never allocates
     // another full-length stereo buffer for verification.
@@ -37,7 +98,7 @@ internal static class SaveStress
         var pc = new Channel(-2,"PC audio",null,300,null);
         var mic = new Channel(-1,"Microphone",null,300,null);
         var discord = new Channel(1,"Discord",null,300,null);
-        var take = new Take { Pc = pc, Mic = mic, Apps = new[] { discord },
+        var take = new Take { Pc = pc, Mic = mic, MicMode = 2, MicHeld = true, Apps = new[] { discord },
             First = first, Frames = frames, Time = new DateTime(2026,2,1) };
         int level = 0;
         foreach (var channel in new[] { pc,mic,discord })
@@ -50,6 +111,7 @@ internal static class SaveStress
         }
         var clip = Clips.Save(take,root);
         Check(clip.Warning==null && clip.Tracks.Length==4,"Complete five-minute recording");
+        Check(!File.Exists(Path.Combine(clip.Folder,Clip.MicStatusFile)),"No warning for a recorded microphone");
         foreach (var path in clip.Tracks)
         {
             var name = Clip.FileName(path);
@@ -120,6 +182,7 @@ internal static class SaveStress
             Check(partial == 0,"Only finished clips should be visible");
             Check(recent.Length == 40 && recent.Select(c=>c.Folder).Distinct().Count()==40,"40 most recent valid clips");
             Check(Directory.GetDirectories(root).Length == batch*rounds+50,"No abandoned temporary folders");
+            MicNotes(root);
             FiveMinuteSave(root);
             return 0;
         }

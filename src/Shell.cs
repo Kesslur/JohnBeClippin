@@ -101,6 +101,7 @@ namespace JohnBeClippin
             Window.Closed += delegate
             {
                 closing = true;
+                mouseTalk.Configure(handle,0);
                 animation.Stop(); timeout.Stop();
                 if (bound) Shortcuts.UnregisterHotKey(handle, ActionId);
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
@@ -372,7 +373,21 @@ namespace JohnBeClippin
 
         IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wp, IntPtr lp, ref bool handled)
         {
-            if (message == 0x0312 && wp.ToInt32() == ActionId)
+            if (message == 0x00FF) // WM_INPUT
+            {
+                int key = mouseTalk.Read(lp);
+                if (key != 0 && binding >= 2 && Window.IsActive)
+                {
+                    pendingModifier = 0;
+                    Assign(Shortcuts.WithModifiers(key),true);
+                }
+                // Leave unhandled so Windows can perform raw input cleanup.
+            }
+            else if (message == 0x00FE && wp.ToInt32() == 2) // WM_INPUT_DEVICE_CHANGE, removal
+                mouseTalk.Remove(lp);
+            else if (message == 0x02B1 || message == 0x0218) // Session or power transition
+                mouseTalk.Reset();
+            else if (message == 0x0312 && wp.ToInt32() == ActionId)
             {
                 handled = true;
                 if (binding == 0) Save();

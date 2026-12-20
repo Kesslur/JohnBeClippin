@@ -335,7 +335,11 @@ internal static class UiProbe
                 () => shell.TalkHeld(k => false),new History(15,start)) { Ready=true };
             int side = DiscordShortcut.Parse(new[] { "mouse3" });
             shell.SetDetectedDiscord(side);
-            microphone.ObserveGate(shell.TalkHeld(k => k == 5),start + 441);
+            // Reproduce a real Discord hold: raw button events arrive while
+            // GetAsyncKeyState returns false for every microphone packet.
+            shell.mouseTalk.Apply(new IntPtr(42),0x40);
+            microphone.ObserveGate(shell.TalkHeld(k => false),start + 441);
+            shell.mouseTalk.Apply(new IntPtr(42),0x80);
             microphone.ObserveGate(shell.TalkHeld(k => false),start + voice.Length/2 - 441);
             var noisy = (short[])voice.Clone();
             for (int i=0; i<882; ++i)
@@ -572,12 +576,17 @@ internal static class UiProbe
             shell.Save();
             Until(() => Clip.Recent(folder).Length == 2, "Muted clip saved successfully");
             Check(sounds == 3, "Muted saves stay silent");
-            var silent = shell.Audio.Mic = new Channel(-1,"Microphone",null,15,() => false);
+            var silent = shell.Audio.Mic = new Channel(-1,"Microphone",null,15,() => false) { Ready = true };
             silent.ObserveGate(true,History.Now-441);
             silent.ObserveGate(false,History.Now);
             shell.Save();
             Until(() => Clip.Recent(folder).Length == 3 &&
                 ((TextBlock)window.FindName("Message")).Text.Contains("mic was silent"),"Warn if the key was held with no signal");
+            var silentClip = Clip.Recent(folder).First();
+            Check(silentClip.MicStatus == MicIssue.HeldSilent,"Silent hold reason survives a library refresh");
+            shell.Edit(silentClip);
+            Check(editor.Children.OfType<TextBlock>().Any(t => t.Text == silentClip.MicNotice),
+                "Editor explains the missing microphone track");
             shell.SetTone("Prism");
             sources.Clear();
             shell.Audio.Mic = null;

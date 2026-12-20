@@ -305,12 +305,22 @@ namespace JohnBeClippin
             actions.Children.Add(preview);
             actions.Children.Add(export);
             panel.Children.Add(actions);
+            bool hasMic = lanes.Any(l => l.Mic || l.Combined);
+            if (!editing.Imported && !hasMic && editing.MicNotice != null)
+            {
+                var notice = Text(editing.MicNotice,true);
+                notice.Foreground = Wave.MarkerColor;
+                notice.TextWrapping = TextWrapping.Wrap;
+                notice.Margin = new Thickness(2,12,6,0);
+                root.Children.Add(notice);
+            }
             var help = Text(editing.Imported ?
                 "Exports save to the Exports folder inside your clips folder. Your original files stay unchanged." :
                 lanes.Any(l => l.Pc) && lanes.Any(l => l.App) ?
-                "PC audio includes all apps. Choosing an app turns PC audio off. You can mix your mic with either." :
+                "PC audio includes all apps. Choosing an app turns PC audio off." +
+                    (hasMic ? " You can mix your mic with either." : "") :
                 "The MP3 uses the checked tracks. Your original WAVs stay in Tracks.",true);
-            if (!editing.Imported && settings.Mode > 0 && !lanes.Any(l => l.Mic || l.Combined))
+            if (!editing.Imported && !hasMic && editing.MicNotice == null && settings.Mode > 0)
                 help.Text += " This recording has no microphone track.";
             help.TextWrapping = TextWrapping.Wrap;
             help.Margin = new Thickness(2,12,6,0);

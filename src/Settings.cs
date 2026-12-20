@@ -159,9 +159,16 @@ namespace JohnBeClippin
         // An empty slot never polls the keyboard or opens the microphone gate.
         public static bool Held(int combo)
         {
-            return combo != 0 && Down(combo & 255) && ((combo & 256) == 0 || Down(ModifierKey(combo, 18))) &&
-                ((combo & 512) == 0 || Down(ModifierKey(combo, 17))) &&
-                ((combo & 1024) == 0 || Down(ModifierKey(combo, 16)));
+            return combo != 0 && Down(combo & 255) && ModifiersHeld(combo,KeyDown);
+        }
+
+        static readonly Func<int,bool> KeyDown = Down;
+
+        internal static bool ModifiersHeld(int combo, Func<int,bool> down)
+        {
+            return ((combo & 256) == 0 || down(ModifierKey(combo, 18))) &&
+                ((combo & 512) == 0 || down(ModifierKey(combo, 17))) &&
+                ((combo & 1024) == 0 || down(ModifierKey(combo, 16)));
         }
 
         // Discord can name a particular side of a modifier in a chord.

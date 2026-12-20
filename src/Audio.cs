@@ -338,7 +338,8 @@ namespace JohnBeClippin
         public Channel Pc, Mic;
         public Channel[] Apps;
         public DateTime Time;
-        public bool MicHeld;
+        public bool MicHeld, MicUnavailable;
+        public int MicMode;
         readonly Dictionary<Channel,Func<short[]>> pending = new Dictionary<Channel,Func<short[]>>();
 
         internal void Reserve(Channel c)
@@ -513,6 +514,7 @@ namespace JohnBeClippin
             long start = Math.Max(Since, now - Seconds * History.Rate);
             if (Paused || now - start < History.Rate / 10) return null;
             var take = new Take { Pc = Pc, Mic = Mic, Apps = apps.Values.Concat(retired).ToArray(),
+                MicMode = MicMode, MicUnavailable = MicMode > 0 && (Mic == null || !Mic.Ready || Mic.Error != null),
                 MicHeld = Mic != null && MicMode == 2 && Volatile.Read(ref Mic.Buffer.HeldThrough) > start,
                 First = start, Frames = (int)(now - start), Time = DateTime.Now };
             take.Reserve(Pc);

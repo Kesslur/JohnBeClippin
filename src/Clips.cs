@@ -8,8 +8,34 @@ using System.Threading;
 
 namespace JohnBeClippin
 {
+    // Stored as one byte after the JBC1 marker. Never persist device names,
+    // key bindings, error strings or samples from outside a hold.
+    internal enum MicIssue : byte { None = 0, NoHold = 1, HeldSilent = 2, OpenSilent = 3, Unavailable = 4 }
+
     internal sealed class Clip
     {
+        internal const string MicStatusFile = "JohnBeClippin.mic";
+        const int MicMagic = 0x3143424A; // JBC1, little-endian
+        internal MicIssue MicStatus;
+        internal string MicNotice
+        {
+            get
+            {
+                switch (MicStatus)
+                {
+                    case MicIssue.NoHold:
+                        return "No mic track. JohnBeClippin did not detect push to talk during this clip.";
+                    case MicIssue.HeldSilent:
+                        return "Push to talk was held, but the mic was silent. Check the selected input and mute switch.";
+                    case MicIssue.OpenSilent:
+                        return "Open mic picked up no sound. Check the selected input and mute switch.";
+                    case MicIssue.Unavailable:
+                        return "The microphone was unavailable when you saved. Check the input and Windows microphone permissions.";
+                    default: return null;
+                }
+            }
+        }
+
         public string Folder;
         public string[] Tracks;
         public string Warning;
@@ -19,12 +45,56 @@ namespace JohnBeClippin
         public string MainMp3 { get { return Path.Combine(Folder, FileName(Tracks[0]) + ".mp3"); } }
         public static string FileName(string wave) { return Path.GetFileNameWithoutExtension(wave); }
 
+        internal static MicIssue ReadMicStatus(FileInfo file)
+        {
+            try
+            {
+                if (!file.Exists || file.Length != 5 || (file.Attributes & FileAttributes.ReparsePoint) != 0)
+                    return MicIssue.None;
+                using (var reader = new BinaryReader(file.OpenRead()))
+                {
+                    if (reader.ReadInt32() != MicMagic) return MicIssue.None;
+                    var issue = (MicIssue)reader.ReadByte();
+                    return issue >= MicIssue.NoHold && issue <= MicIssue.Unavailable && reader.BaseStream.Length == 5
+                        ? issue : MicIssue.None;
+                }
+            }
+            catch (IOException) { return MicIssue.None; }
+            catch (UnauthorizedAccessException) { return MicIssue.None; }
+        }
+
+        internal void NoteMissingMic(Take take)
+        {
+            if (take.MicMode != 1 && take.MicMode != 2) return;
+            MicStatus = take.MicUnavailable ? MicIssue.Unavailable :
+                take.MicMode == 1 ? MicIssue.OpenSilent : take.MicHeld ? MicIssue.HeldSilent : MicIssue.NoHold;
+            if (MicStatus == MicIssue.HeldSilent || MicStatus == MicIssue.Unavailable)
+                Warning = "Clip saved. " + MicNotice;
+
+            // The optional note must never block delivery of the audio.
+            try
+            {
+                using (var file = new FileStream(Path.Combine(Folder,MicStatusFile),FileMode.CreateNew,FileAccess.Write))
+                using (var writer = new BinaryWriter(file))
+                {
+                    writer.Write(MicMagic);
+                    writer.Write((byte)MicStatus);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         public static Clip Load(string path)
         {
             var files = Directory.GetFiles(Path.Combine(path, "Tracks"), "*.wav")
                 .OrderBy(f => FileName(f) == "Full mix" ? 0 : FileName(f) == "PC audio" ? 1 : 2)
                 .ThenBy(f => f).ToArray();
-            return files.Length == 0 ? null : new Clip { Folder = path, Tracks = files };
+            if (files.Length == 0) return null;
+            var clip = new Clip { Folder = path, Tracks = files };
+            if (!files.Any(f => FileName(f) == "Microphone" || FileName(f) == "Full mix"))
+                clip.MicStatus = ReadMicStatus(new FileInfo(Path.Combine(path,MicStatusFile)));
+            return clip;
         }
 
         public static Clip[] Recent(string folder)
@@ -166,7 +236,6 @@ namespace JohnBeClippin
                 throw new InvalidOperationException("No sound in this window. Play audio or check your sources.");
             if (pc != null) Stage(folder,cuts,"PC audio",pc);
             if (mic != null) Stage(folder,cuts,"Microphone",mic);
-            bool missingMic = take.MicHeld && mic == null;
             if (pc != null && mic != null)
             {
                 MixPair(pc,mic,pc);
@@ -175,8 +244,7 @@ namespace JohnBeClippin
             if (!fallback) StageApps(take,folder,cuts,false);
 
             var clip = Clip.Load(pending);
-            if (missingMic)
-                clip.Warning = "Clip saved. Push to talk was held but the mic was silent. Check the input and mute switch.";
+            if (mic == null) clip.NoteMissingMic(take);
             foreach (string file in clip.Tracks)
             {
                 string name = Clip.FileName(file);

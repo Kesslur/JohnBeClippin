@@ -15,6 +15,12 @@ namespace JohnBeClippin
         // Game uses 11 bits. Discord can additionally specify left/right modifiers.
         volatile int talkKeys;
         static readonly Func<int, bool> CheckKey = Shortcuts.Held;
+        internal readonly MouseTalk mouseTalk = new MouseTalk();
+
+        bool Pressed(int combo, Func<int,bool> down)
+        {
+            return mouseTalk.Held(combo) ? Shortcuts.ModifiersHeld(combo,down) : down(combo);
+        }
 
         int DiscordKey
         {
@@ -32,13 +38,13 @@ namespace JohnBeClippin
             {
                 // The press used to rebind a key is not a request to record.
                 int skip = Volatile.Read(ref waitForRelease);
-                if (skip != 0 && (skip != (game & 255) && skip != (discord & 255) || !down(skip)))
+                if (skip != 0 && (skip != (game & 255) && skip != (discord & 255) || !Pressed(skip,down)))
                 {
                     Interlocked.CompareExchange(ref waitForRelease, 0, skip);
                     skip = 0;
                 }
-                if (game != 0 && (game & 255) != skip && down(game)) active |= 1;
-                if (discord != 0 && (discord & 255) != skip && down(discord)) active |= 2;
+                if (game != 0 && (game & 255) != skip && Pressed(game,down)) active |= 1;
+                if (discord != 0 && (discord & 255) != skip && Pressed(discord,down)) active |= 2;
             }
             heldSlots = active;
             return active != 0;
@@ -125,6 +131,9 @@ namespace JohnBeClippin
             bool gameConflict = gameOn && Shortcuts.Conflicts(settings.Hotkey, game);
             int gameGate = gameOn && !gameConflict ? game : 0;
             int discordGate = discordOn && !conflict ? discord : 0;
+            int mask = binding >= 2 ? MouseTalk.All : settings.Mode == 2 && !settings.Paused ?
+                MouseTalk.Mask(gameGate) | MouseTalk.Mask(discordGate) : 0;
+            bool buttonsReady = mouseTalk.Configure(handle,mask);
             talkKeys = settings.Mode == 2 ? gameGate | (discordGate << 11) : 0;
             bool auto = settings.DiscordAuto;
             ShowTalkSwitch("Discord",discordOn);
@@ -144,6 +153,8 @@ namespace JohnBeClippin
                 hint = "Both shortcuts are off. Turn on Discord or In-game to include your microphone.";
             else if (conflict || gameConflict)
                 hint = (conflict ? "Discord" : "In-game") + " overlaps your save hotkey. Change one shortcut to enable both.";
+            else if (!buttonsReady)
+                hint = "Mouse button detection is limited. Try a keyboard shortcut if your mic stays off.";
             else if (discordOn && auto && detectedDiscord == 0)
                 hint = "No Discord shortcut detected. Click Set key to assign one manually.";
             else if (discordOn && auto && detectedDiscord == null && settings.Paused)

@@ -22,9 +22,10 @@ namespace JohnBeClippin
             folder = Path.GetFullPath(clip.Folder);
             RequireChild(root);
             if (!Label.IsMatch(Path.GetFileName(folder))) throw Unexpected();
-            contents = Inspect();
+            int mp3s;
+            contents = Inspect(out mp3s);
             Tracks = clip.Tracks.Length;
-            Mp3s = contents.Length - Tracks - 2;
+            Mp3s = mp3s;
             if (Tracks == 0 || contents.Count(x => x.StartsWith("Tracks\\",StringComparison.Ordinal)) != Tracks ||
                 clip.Tracks.Any(p => !File.Exists(p))) throw Changed();
         }
@@ -55,8 +56,9 @@ namespace JohnBeClippin
                    "|" + (file == null ? 0 : file.Length);
         }
 
-        string[] Inspect()
+        string[] Inspect(out int mp3s)
         {
+            mp3s = 0;
             var top = new DirectoryInfo(folder);
             var tracks = new DirectoryInfo(Path.Combine(folder, "Tracks"));
             if (!top.Exists || !tracks.Exists) throw Changed();
@@ -74,11 +76,20 @@ namespace JohnBeClippin
             foreach (var item in top.GetFileSystemInfos())
             {
                 if (item is DirectoryInfo && item.Name == "Tracks") continue;
+                if (item is FileInfo && item.Name == Clip.MicStatusFile)
+                {
+                    var issue = Clip.ReadMicStatus((FileInfo)item);
+                    if (issue == MicIssue.None || stems.Contains("Microphone") || stems.Contains("Full mix"))
+                        throw Unexpected();
+                    items.Add(Identity(item,item.Name) + "|" + issue);
+                    continue;
+                }
                 string name = Path.GetFileNameWithoutExtension(item.Name);
                 if (!(item is FileInfo) || !item.Name.EndsWith(".mp3",StringComparison.OrdinalIgnoreCase) ||
                     !(stems.Contains(name) || stems.Contains(Cut.Replace(name,"")) ||
                       (name.StartsWith("Mix - cut ", StringComparison.Ordinal) && Cut.Replace(name,"") == "Mix"))) throw Unexpected();
                 items.Add(Identity(item,item.Name));
+                mp3s++;
             }
             items.Sort(StringComparer.Ordinal);
             return items.ToArray();
@@ -87,7 +98,8 @@ namespace JohnBeClippin
         internal void Execute(string root, Action<string> recycle)
         {
             RequireChild(root);
-            if (!contents.SequenceEqual(Inspect())) throw Changed();
+            int mp3s;
+            if (!contents.SequenceEqual(Inspect(out mp3s))) throw Changed();
             recycle(folder);
         }
     }

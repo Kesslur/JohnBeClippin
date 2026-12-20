@@ -23,6 +23,83 @@ internal static class TalkSwitchProbe
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    // Exercise the same gate as the capture worker with generated RAWMOUSE
+    // flags. Simulate Discord consuming a side button before polling sees it.
+    static void MouseButtons(string root)
+    {
+        const int middleDown = 0x10, middleUp = 0x20, backDown = 0x40, backUp = 0x80,
+            forwardDown = 0x100, forwardUp = 0x200;
+        var first = new IntPtr(101);
+        var second = new IntPtr(202);
+        var config = new Settings { Folder = root, Mode = 2, TalkKey = 86 };
+        var shell = new Shell(config,true);
+        var mouse = shell.mouseTalk;
+        Func<bool> held = () => shell.TalkHeld(k => false);
+        shell.SetDetectedDiscord(DiscordShortcut.Parse(new[] { "mouse3" }));
+        mouse.Apply(first,forwardDown | middleDown);
+        Check(!held(),"Unassigned mouse buttons must not activate Mouse 4");
+        mouse.Apply(first,forwardUp | middleUp);
+        mouse.Apply(first,backDown);
+        Check(held(),"Discord Mouse 4 opens even when Windows key polling returns false");
+        mouse.Apply(first,0);
+        Check(held(),"Mouse motion leaves the button held");
+        mouse.Apply(first,backUp);
+        Check(!held() && shell.TalkHeld(k => k == 86) && shell.TalkHeld(k => k == 5),
+            "Mouse release closes the gate and keyboard and polling fallbacks still work");
+
+        mouse.Apply(first,backDown);
+        mouse.Apply(second,backDown);
+        mouse.Remove(first);
+        Check(held(),"Removing one mouse preserves another held button");
+        mouse.Remove(second);
+        Check(!held(),"Unplugging a held mouse cannot leave the mic open");
+        mouse.Apply(first,backDown);
+        mouse.Reset();
+        Check(!held(),"Reset clears raw button state");
+
+        mouse.Apply(first,backDown);
+        Click(shell,"ToggleDiscord");
+        Check(!held() && shell.TalkHeld(k => k == 86),"Disabling Discord leaves only the game key active");
+        mouse.Apply(first,backDown);
+        Click(shell,"ToggleDiscord");
+        shell.SetDetectedDiscord(5);
+        Check(!held(),"Re-enabling Auto cannot revive a stale hold");
+        mouse.Apply(first,backUp);
+
+        shell.SetDetectedDiscord(DiscordShortcut.Parse(new[] { "left_ctrl", "mouse3" }));
+        mouse.Apply(first,backDown);
+        Check(!held() && !shell.TalkHeld(k => k == 163) && shell.TalkHeld(k => k == 162) && !held(),
+            "A raw Mouse 4 chord requires the correct modifier for the entire hold");
+        mouse.Apply(first,backUp);
+        Check(!shell.TalkHeld(k => k == 162),"Modifier alone leaves the gate closed");
+
+        Click(shell,"DiscordTalk");
+        mouse.Apply(first,forwardDown);
+        Check(!held(),"The binding prompt keeps the mic closed");
+        shell.Assign(6,true);
+        Check(!held() && !held(),"The binding press cannot activate the newly assigned Mouse 5");
+        mouse.Apply(first,forwardUp);
+        Check(!held(),"Release the binding press");
+        mouse.Apply(first,backDown);
+        Check(!held(),"Rebinding removes the previous Mouse 4 shortcut");
+        mouse.Apply(first,backUp);
+        mouse.Apply(first,forwardDown);
+        Check(held(),"A fresh Mouse 5 press activates the manual shortcut");
+        mouse.Apply(first,forwardUp);
+        Check(!held(),"Mouse 5 release closes the gate");
+
+        Click(shell,"Talk");
+        shell.Assign(4);
+        mouse.Apply(first,middleDown);
+        Check(held(),"In-game middle mouse works with polling unavailable");
+        mouse.Apply(first,forwardDown | middleUp);
+        Check(held(),"Changing held slots in one packet keeps the other slot active");
+        Click(shell,"Off");
+        Click(shell,"Hold");
+        Check(!held(),"Switching mic mode clears the prior raw hold");
+        shell.Window.Close();
+    }
+
     [STAThread]
     static int Main()
     {
@@ -79,8 +156,9 @@ internal static class TalkSwitchProbe
             var saved = Settings.Load(root,root);
             Check(!saved.DiscordEnabled && saved.GameEnabled && saved.DiscordAuto &&
                 saved.DiscordKey == 5 && saved.TalkKey == 86, "Manual keys and Auto survive switching");
+            MouseButtons(root);
             app.Shutdown();
-            Console.WriteLine("Discord only, in-game only, disabled, upgrade, restart and fresh Auto checks passed.");
+            Console.WriteLine("Discord only, in-game only, disabled, upgrade, restart, fresh Auto and raw mouse holds passed.");
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
