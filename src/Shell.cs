@@ -151,6 +151,7 @@ namespace JohnBeClippin
             On("Minus", () => Step(-5));
             On("Plus", () => Step(5));
             var field = Find<TextBox>("Seconds");
+            field.ToolTip = "Type 1 to " + History.MaxSeconds + " seconds";
             field.GotKeyboardFocus += delegate { field.SelectAll(); };
             field.LostKeyboardFocus += delegate { CommitLength(); };
             field.KeyDown += delegate(object s, KeyEventArgs e)
@@ -263,9 +264,9 @@ namespace JohnBeClippin
         void CommitLength()
         {
             int number;
-            if (!Int32.TryParse(Find<TextBox>("Seconds").Text, out number) || number < 1 || number > 120)
+            if (!Int32.TryParse(Find<TextBox>("Seconds").Text, out number) || number < 1 || number > History.MaxSeconds)
             {
-                Toast("Clip length must be between 1 and 120 seconds.");
+                Toast("Clip length must be between 1 and " + History.MaxSeconds + " seconds.");
                 number = settings.Seconds;
             }
             Length(number);
@@ -274,12 +275,12 @@ namespace JohnBeClippin
         void Step(int by)
         {
             int next = settings.Seconds + by;
-            if (next >= 1 && next <= 120) Length(next);
+            if (next >= 1 && next <= History.MaxSeconds) Length(next);
         }
 
         void Length(int seconds)
         {
-            seconds = Math.Max(1, Math.Min(120, seconds));
+            seconds = Math.Max(1, Math.Min(History.MaxSeconds, seconds));
             Find<TextBox>("Seconds").Text = seconds.ToString();
             if (seconds == settings.Seconds) return;
             Audio.SetDuration(seconds);

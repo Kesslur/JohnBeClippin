@@ -43,7 +43,7 @@ namespace JohnBeClippin
             if (!seconds.IsKeyboardFocusWithin) seconds.Text = settings.Seconds.ToString();
             Label("SaveText").Text = "Save last " + settings.Seconds + "s";
             Btn("Minus").IsEnabled = settings.Seconds >= 6;
-            Btn("Plus").IsEnabled = settings.Seconds <= 115;
+            Btn("Plus").IsEnabled = settings.Seconds <= History.MaxSeconds - 5;
             Btn("Save").IsEnabled = !Audio.Paused;
             Label("PauseIcon").Text = Audio.Paused ? "\uE768" : "\uE769";
             Label("PauseText").Text = Audio.Paused ? "Resume" : "Pause";

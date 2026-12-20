@@ -13,6 +13,7 @@ using JohnBeClippin;
 internal static class EditorStress
 {
     const int Rate = History.Rate;
+    const int LongFrames = 300 * Rate;
     static int checks;
     static StackPanel editor;
 
@@ -131,19 +132,68 @@ internal static class EditorStress
                 Check(!Named<Button>("Track"+index).IsEnabled && !Named<Wave>("Wave"+index).HasPeaks,
                     "Keep invalid lane disabled");
             var good = Named<Wave>("Wave1");
-            Check(good.IsSelected && good.End==120*Rate && good.Start==120*Rate-Clips.Limit,
+            Check(good.IsSelected && good.End==LongFrames && good.Start==LongFrames-Clips.Limit,
                 "Maximum clip auto-selection");
+            var detail = Named<Wave>("Detail");
+            Check(detail.HasPeaks && detail.End == 12*Rate && detail.Start == 12*Rate-Clips.Limit,
+                "Fine trim at the end of the five-minute recording");
             var length = Named<Slider>("Duration");
             var shifts = ((DockPanel)length.Parent).Children.OfType<Button>().ToArray();
-            for (int i=0; i<1205; i++) Click(shifts[1]);
+            for (int i=0; i<LongFrames/4410+5; i++) Click(shifts[1]);
             Check(good.Start==0 && good.End==Clips.Limit,"Clamp beginning");
-            for (int i=0; i<1205; i++) Click(shifts[0]);
-            Check(good.Start==120*Rate-Clips.Limit && good.End==120*Rate,"Clamp end");
+            Check(detail.Start==0 && detail.End==Clips.Limit,"Fine trim tracks the beginning");
+            for (int i=0; i<LongFrames/4410+5; i++) Click(shifts[0]);
+            Check(good.Start==LongFrames-Clips.Limit && good.End==LongFrames,"Clamp end");
             shell.Edit(Fixture(folder,absent,broken));
             var label = Named<Button>("Track1");
             Until(()=>((Border)((DockPanel)label.Parent).Parent).ToolTip != null,"All-broken load settled");
             Check(!Named<Button>("Export").IsEnabled && !Named<Slider>("Duration").IsEnabled,"Block broken export");
         }
+    }
+
+    static void FiveMinutePlayback(string path)
+    {
+        var track = new TrackOverview(path,CancellationToken.None);
+        Check(track.Frames == LongFrames && track.SuggestedStart == LongFrames-Clips.Limit,
+            "Load five-minute WAV and suggest the final 4.9 seconds");
+        var peaks = new int[TrackOverview.Bars];
+        track.DetailPeaks(LongFrames - 12*Rate, 12*Rate, peaks);
+        Check(peaks.Last()==Int16.MaxValue,"Show the last peak of the recording");
+        track.DetailPeaks(0, 12*Rate, peaks);
+        Check(peaks[0]==32768,"Handle a full-scale negative peak in fine trim");
+        var tracks = new[] { track };
+        var tail = TrackMix.Cut(tracks,track.SuggestedStart,Clips.Limit);
+        Check(tail.Length == Clips.Limit*2 && tail.Last() == Int16.MaxValue,
+            "Read the final stereo sample in a Soundboard cut");
+        using (var stream = TrackMix.Full(tracks,LongFrames))
+        {
+            var block = new byte[16384];
+            int bytes = 0, count, last = 0;
+            while ((count = stream.Read(block,0,block.Length)) != 0)
+            {
+                if (bytes == 0) Check(BitConverter.ToInt16(block,0) == Int16.MinValue,"First playback sample");
+                bytes += count;
+                last = count;
+            }
+            Check(bytes == LongFrames*4 && BitConverter.ToInt16(block,last-2) == Int16.MaxValue,
+                "Stream all five minutes through the final sample");
+        }
+
+        // Extend this disposable fixture by one complete frame. All header
+        // sizes remain consistent so only the duration limit can reject it.
+        using (var f = new BinaryWriter(File.OpenWrite(path)))
+        {
+            int bytes = (LongFrames+1)*4;
+            f.BaseStream.SetLength(44+bytes);
+            f.BaseStream.Position = 4;
+            f.Write(36+bytes);
+            f.BaseStream.Position = 40;
+            f.Write(bytes);
+        }
+        bool rejected = false;
+        try { new TrackOverview(path,CancellationToken.None); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected,"Reject a native recording one frame over five minutes");
     }
 
     static void Replacement(Shell shell, string folder)
@@ -189,14 +239,15 @@ internal static class EditorStress
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var shell = new Shell(new Settings { Folder=root },true);
             editor = (StackPanel)shell.Window.FindName("Editor");
-            string longPath = MakeWave(root,"Long",120*Rate);
+            string longPath = MakeWave(root,"Long",LongFrames);
             string shortPath = MakeWave(root,"Short",Rate/10);
             Hammer(shell,root,longPath,shortPath);
             ReadFailures(shell,root,longPath,shortPath);
+            FiveMinutePlayback(longPath);
             Replacement(shell,root);
             shell.Window.Close();
             app.Shutdown();
-            Console.WriteLine("Editor stress passed {0} checks in {1} ms. 60 rapid opens, 1,000 switches, 12 tracks, 0.1–120s.",
+            Console.WriteLine("Editor stress passed {0} checks in {1} ms. 60 rapid opens, 1,000 switches, 12 tracks, 0.1–300s.",
                 checks,timer.ElapsedMilliseconds);
             return 0;
         }

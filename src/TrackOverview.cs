@@ -14,6 +14,11 @@ namespace JohnBeClippin
         readonly string path;
         readonly DateTime modified;
         readonly short[] importedPcm;
+        // A 10 ms peak cache keeps fine trimming responsive without holding
+        // another full five-minute PCM recording in memory.
+        const int PeakFrames = History.Rate / 100;
+        internal const int FineTrimThreshold = 30 * History.Rate;
+        readonly ushort[] detailPeaks;
         internal const int ImportLimit = 10 * 60 * History.Rate;
         static readonly SemaphoreSlim ImportSlot = new SemaphoreSlim(1,1);
 
@@ -39,6 +44,8 @@ namespace JohnBeClippin
                 {
                     modified = File.GetLastWriteTimeUtc(path);
                     Frames = Clips.ValidateWave(f) / 4;
+                    if (Frames > FineTrimThreshold)
+                        detailPeaks = new ushort[(Frames + PeakFrames - 1) / PeakFrames];
                 }
                 var block = imported ? null : new byte[32768];
                 var pcm = importedPcm ?? new short[block.Length/2];
@@ -61,6 +68,11 @@ namespace JohnBeClippin
                         {
                             int l = pcm[offset+i*2], r = pcm[offset+i*2+1];
                             int sample = Math.Max(Math.Abs(l), Math.Abs(r));
+                            if (detailPeaks != null)
+                            {
+                                int index = (pos + i) / PeakFrames;
+                                if (sample > detailPeaks[index]) detailPeaks[index] = (ushort)sample;
+                            }
                             if (sample > peak) peak = sample;
                             if (sample > 32) last = pos + i;
                         }
@@ -87,6 +99,21 @@ namespace JohnBeClippin
         // Reuse that snapshot without re-decoding the file or allocating a cut.
         internal void DetailPeaks(int start, int count, int[] peaks)
         {
+            if (detailPeaks != null)
+            {
+                if (start < 0 || count < 1 || start > Frames - count)
+                    throw new ArgumentOutOfRangeException("start");
+                int bin = start / PeakFrames;
+                for (int bar = 0; bar < peaks.Length; bar++)
+                {
+                    int end = start + (int)((long)count * (bar + 1) / peaks.Length);
+                    int stop = (end + PeakFrames - 1) / PeakFrames;
+                    int peak = 0;
+                    while (bin < stop) peak = Math.Max(peak,(int)detailPeaks[bin++]);
+                    peaks[bar] = peak;
+                }
+                return;
+            }
             if (importedPcm == null || count < 1 || start < 0 || start > ImportLimit - count)
                 throw new ArgumentOutOfRangeException("start");
             int i = start * 2;

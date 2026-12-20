@@ -263,6 +263,9 @@ internal static class CoreProbe
         var broken = Settings.Load(local,music);
         Check(broken.Seconds == 15 && !broken.StartWithWindows && broken.Device == s.Device && broken.Paused,
             "One bad field cannot reset the rest");
+        File.WriteAllText(s.StoragePath,"<Settings><Seconds>301</Seconds><Paused>true</Paused></Settings>");
+        var oversized = Settings.Load(local,music);
+        Check(oversized.Seconds == 15 && oversized.Paused,"Reject an oversized persisted replay without losing pause");
         Check(Settings.Load(Path.Combine(root,"MissingPrefs"),music).Folder == oldFolder,"Previous clips without XML");
         var clean = Settings.Load(Path.Combine(root,"Fresh"),Path.Combine(root,"New music"));
         Check(clean.Warning == null && clean.Folder.EndsWith("JohnBeClippin") && clean.Mode == 0 &&

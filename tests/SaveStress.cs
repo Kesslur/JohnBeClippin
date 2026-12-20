@@ -27,6 +27,48 @@ internal static class SaveStress
         if (!ok) throw new Exception(label);
     }
 
+    // Exercise the complete five-minute save with synthetic impulses and
+    // silence. Read the WAV endpoints directly so the test never allocates
+    // another full-length stereo buffer for verification.
+    static void FiveMinuteSave(string root)
+    {
+        const int frames = 300 * History.Rate;
+        long first = History.Now + History.Rate;
+        var pc = new Channel(-2,"PC audio",null,300,null);
+        var mic = new Channel(-1,"Microphone",null,300,null);
+        var discord = new Channel(1,"Discord",null,300,null);
+        var take = new Take { Pc = pc, Mic = mic, Apps = new[] { discord },
+            First = first, Frames = frames, Time = new DateTime(2026,2,1) };
+        int level = 0;
+        foreach (var channel in new[] { pc,mic,discord })
+        {
+            level += 1000;
+            var marker = new short[] { (short)level,(short)-level };
+            channel.Buffer.Append((first*10000000L+22050)/History.Rate,marker,1);
+            channel.Buffer.Append(((first+frames-1)*10000000L+22050)/History.Rate,marker,1);
+            take.Reserve(channel);
+        }
+        var clip = Clips.Save(take,root);
+        Check(clip.Warning==null && clip.Tracks.Length==4,"Complete five-minute recording");
+        foreach (var path in clip.Tracks)
+        {
+            var name = Clip.FileName(path);
+            int expected = name=="PC audio" ? 1000 : name=="Microphone" ? 2000 : 3000;
+            using (var file = new BinaryReader(File.OpenRead(path)))
+            {
+                Check(Clips.ValidateWave(file)==frames*4,"WAV size " + name);
+                Check(file.ReadInt16()==expected && file.ReadInt16()==-expected,"Start " + name);
+                file.BaseStream.Seek(44+frames*2,SeekOrigin.Begin);
+                Check(file.ReadInt32()==0,"Silent middle " + name);
+                file.BaseStream.Seek(-4,SeekOrigin.End);
+                Check(file.ReadInt16()==expected && file.ReadInt16()==-expected,"End " + name);
+            }
+            long bytes = new FileInfo(Path.Combine(clip.Folder,name+".mp3")).Length;
+            Check(bytes > 95000 && bytes < 101000,"Soundboard MP3 " + name);
+        }
+        Console.WriteLine("Saved five minutes of PC, mic, full mix and app audio. Four WAVs and four MP3s verified.");
+    }
+
     static int Main()
     {
         string home = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
@@ -78,6 +120,7 @@ internal static class SaveStress
             Check(partial == 0,"Only finished clips should be visible");
             Check(recent.Length == 40 && recent.Select(c=>c.Folder).Distinct().Count()==40,"40 most recent valid clips");
             Check(Directory.GetDirectories(root).Length == batch*rounds+50,"No abandoned temporary folders");
+            FiveMinuteSave(root);
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }

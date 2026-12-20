@@ -76,7 +76,7 @@ namespace JohnBeClippin
                 int key = Number(root,"Hotkey",s.Hotkey);
                 int talk = Number(root,"TalkKey",0);
                 int discord = Number(root,"DiscordKey",0);
-                if (seconds >= 1 && seconds <= 120) s.Seconds = seconds;
+                if (seconds >= 1 && seconds <= History.MaxSeconds) s.Seconds = seconds;
                 if (mode >= 0 && mode <= 2) s.Mode = mode;
                 if (Shortcuts.Valid(key,false)) s.Hotkey = key;
                 if (Shortcuts.Valid(talk,true) && talk != s.Hotkey) s.TalkKey = talk;

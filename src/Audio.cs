@@ -11,6 +11,7 @@ namespace JohnBeClippin
     internal sealed class History
     {
         public const int Rate = 44100;
+        public const int MaxSeconds = 300;
         const int Block = Rate / 10;
         const int Bin = Block / 10;
         sealed class Page

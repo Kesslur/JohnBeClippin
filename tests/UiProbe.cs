@@ -4,6 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -154,9 +155,31 @@ internal static class UiProbe
             Check(config.Seconds == 15,"Decrease duration by five");
             for (int n=0;n<4;n++) Click(window,"Minus");
             Check(config.Seconds == 5,"Last full five-second step");
-            for (int n=0;n<26;n++) Click(window,"Plus");
-            Check(config.Seconds == 120,"Upper duration limit");
-            for (int n=0;n<21;n++) Click(window,"Minus");
+            var seconds = (TextBox)window.FindName("Seconds");
+            var plus = (Button)window.FindName("Plus");
+            for (int n=5; n<120; n+=5) Click(window,"Plus");
+            Check(config.Seconds == 120 && plus.IsEnabled && Settings.Load(folder,folder).Seconds == 120,
+                "Former two-minute maximum remains valid and can increase");
+            for (int n=120; n<295; n+=5) Click(window,"Plus");
+            Check(config.Seconds == 295 && plus.IsEnabled,"Enable the final five-second step");
+            Click(window,"Plus");
+            Check(config.Seconds == 300 && shell.Audio.Seconds == 300 && seconds.Text == "300" &&
+                !plus.IsEnabled && Settings.Load(folder,folder).Seconds == 300,"Five-minute recorder and saved setting");
+            Click(window,"Minus");
+            Check(config.Seconds == 295 && plus.IsEnabled,"Step down from five minutes");
+            Action<string> typeSeconds = value =>
+            {
+                seconds.Text = value;
+                seconds.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice,0,seconds,plus)
+                    { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+            };
+            typeSeconds("301");
+            Check(config.Seconds == 295 && seconds.Text == "295" && Settings.Load(folder,folder).Seconds == 295,
+                "Reject out-of-range duration without losing the saved setting");
+            typeSeconds("300");
+            Check(config.Seconds == 300 && !plus.IsEnabled,"Accept typed five-minute duration");
+            typeSeconds("15");
+            Check(config.Seconds == 15 && plus.IsEnabled,"Return to the default replay duration");
             Click(window,"Hotkey");
             shell.Assign(0x78);
             Check(config.Hotkey == 0x78,"Change global key");

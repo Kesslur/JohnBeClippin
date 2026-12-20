@@ -7,7 +7,8 @@ using System.Windows.Interop;
 [assembly: AssemblyTitle("JohnBeClippin")]
 [assembly: AssemblyProduct("JohnBeClippin")]
 [assembly: AssemblyDescription("Audio replay and Discord Soundboard clips")]
-[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyCompany("Kesslur")]
+[assembly: AssemblyVersion("1.7.0.0")]
 
 namespace JohnBeClippin
 {
@@ -39,6 +40,7 @@ namespace JohnBeClippin
                         try { Startup.SetEnabled(options.StartWithWindows); }
                         catch (Exception e) { options.Warning = "Could not configure startup. " + e.Message; }
                     }
+                    if (!signIn) Brand.RefreshShellIcon();
                     var shell = new Shell(options, false);
                     app.MainWindow = shell.Window;
                     app.ShutdownMode = ShutdownMode.OnMainWindowClose;

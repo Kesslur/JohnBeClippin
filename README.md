@@ -1,13 +1,13 @@
 # JohnBeClippin
 
-A portable audio replay recorder for Windows 11 x64. Save the last 1–120 seconds of PC audio with one shortcut, then mix the apps and microphone tracks you want for your Discord Soundboard.
+A portable audio replay recorder for Windows 11 x64. Save the last 1–300 seconds of PC audio with one shortcut, then mix the apps and microphone tracks you want for your Discord Soundboard.
 
 [Download JohnBeClippin.exe from Releases](https://github.com/Kesslur/JohnBeClippin/releases/latest)
 
 ## Record your first clip
 
 1. Run **JohnBeClippin.exe**. On first launch choose **Browse…** or keep the suggested Music folder, then click **Use this folder**. Recording and background startup begin after you confirm. Look for the green **Buffering** status. To opt out of automatic startup, open the gear and turn off **Start with Windows**.
-2. Leave **Split by app** on to keep separate tracks. The **−** and **+** buttons and the up and down arrows in **Clip length** change it by five seconds. You can also type any whole number from 1 to 120.
+2. Leave **Split by app** on to keep separate tracks. The **−** and **+** buttons and the up and down arrows in **Clip length** change it by five seconds. You can also type any whole number from 1 to 300. Enter **300** for a five-minute replay. Existing settings stay in place.
 3. Press **Home** to save the previous 15 seconds with the defaults. To change the shortcut, click **Save hotkey** and press a key or combination. Esc cancels. Windows reserves F12 and some other shortcuts.
 4. Open **Clips folder** or click the folder icon on a recent clip. Each timestamped folder has short MP3s for the audible sources and full-length WAVs in **Tracks**.
 5. For a different moment, choose **Trim & export**. Check the tracks you want, then drag the highlight to move it or drag either edge to trim. **Preview** and **Export** use the same tracks and time range. Export creates a new MP3 and selects it in Explorer.
@@ -27,6 +27,7 @@ The play button beside a recent clip plays the full recording and shows progress
 - **You · Mic** controls your voice independently. A recording with system and microphone audio starts with both checked. The saved **Full mix** stays on disk for quick playback.
 - **PC audio** already includes your apps. Checking Discord or a game switches off PC audio to avoid doubling. Check as many apps as you want. Switching PC audio back on clears the individual apps. Your mic stays as you set it.
 - **Play** starts the checked tracks at the beginning and continues to the end. You can adjust the selection as you listen.
+- For recordings over 30 seconds, **Fine trim** magnifies 12 seconds around the cut. Click a waveform to move there, then adjust the selection in the enlarged view.
 - **Preview** plays exactly the highlighted section, up to 4.9 seconds. Changing the selection stops that preview.
 - The amber line and clock follow the audio across all tracks. The fine-trim view shows the same line while playback is inside its time range. Click **Stop** to end playback.
 
@@ -63,6 +64,8 @@ The entire clip folder goes to the Windows Recycle Bin, including any trimmed ex
 
 ## Startup and upgrades
 
+The executable lists **Kesslur** as its company for Startup apps. This is file metadata. The portable release is unsigned, so Windows may still show an [unrecognized app warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). To check a download, compare its SHA-256 with the hash in the release notes.
+
 At Windows sign-in the app runs in the notification area without opening its window. Click its tray icon or run the executable again to open it. Right-click the tray icon to save, pause or exit. To move or uninstall the app, turn off **Start with Windows** before removing the executable. Run it from its new location to update the launch path if startup was left on.
 
 The settings gear controls startup and your clips folder. Changes save immediately. The recorder also remembers your duration, shortcuts, app separation, microphone mode and device. **Pause** stays in effect after you restart, until you choose **Resume**.
@@ -92,7 +95,7 @@ Use the switches beside **Discord** and **In-game** to enable either shortcut al
 - Settings live in `%LOCALAPPDATA%\JohnBeClippin\Settings.xml`. The app has no network or upload feature. It never captures video.
 - **PC audio** includes audio playing across Windows outputs. **Full mix** adds your microphone when both have sound. The PC mix is not summed with the app tracks. **App - …** and **Microphone** are the individual sources. Silent tracks are omitted. A save during startup includes only the audio available so far.
 - WAV originals are 44.1 kHz stereo 16-bit PCM. Each automatic MP3 takes up to 4.9 seconds near the last sound in its track. This leaves space for MP3 padding under [Discord’s five-second and 512 KB limits](https://discord.com/blog/how-to-use-the-discord-soundboard-add-more-sounds). If automatic trimming misses what you wanted, the editor uses the full WAV.
-- Audio stays in a rolling RAM buffer until you save. A continuously audible track uses about 2.7 MiB of sample storage at the default length, including a second of space for late packets. Silent sections do not need new audio pages. Longer buffers and more active apps increase memory use. Encoding runs on save.
+- Audio stays in a rolling RAM buffer until you save. A continuously audible track uses about 2.7 MiB of sample storage at the default length, including a second of space for late packets. At five minutes, allow about 51 MiB of RAM per continuously active track and 50.5 MiB of disk space per full WAV. Saving processes the app tracks one at a time. Silent sections do not need new audio pages. Longer buffers and more active apps increase memory use. Encoding runs on save.
 
 ## Windows audio limits
 
@@ -115,8 +118,8 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, synchronized trimming, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+**-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, synchronized trimming, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
 **-PlaybackTest** checks tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
-**-Stress** uses synthetic audio and temporary files for buffer resizing, concurrent saves, rapid editor changes, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.
+**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

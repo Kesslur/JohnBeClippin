@@ -64,18 +64,42 @@ namespace JohnBeClippin
             return false;
         }
 
+        // Find the peak before scaling so the result matches the usual
+        // normalized sum without allocating a five-minute array of integers.
+        // On save, output may be one of the already-written private snapshots.
+        static void MixPair(short[] a, short[] b, short[] output)
+        {
+            int peak = 32767;
+            for (int i = 0; i < a.Length; i++)
+                peak = Math.Max(peak, Math.Abs(a[i] + b[i]));
+            double gain = 32767.0 / peak;
+            for (int i = 0; i < a.Length; i++)
+                output[i] = (short)((a[i] + b[i]) * gain);
+        }
+
         public static short[] Mix(IList<short[]> sources)
         {
             if (sources.Count == 1) return sources[0];
             int length = sources[0].Length;
+            if (sources.Count == 2)
+            {
+                var result = new short[length];
+                MixPair(sources[0],sources[1],result);
+                return result;
+            }
             int[] sum = new int[length];
             foreach (var data in sources)
                 for (int i = 0; i < length; i++) sum[i] += data[i];
+            return Normalize(sum);
+        }
+
+        static short[] Normalize(int[] sum)
+        {
             int peak = 32767;
-            for (int i = 0; i < length; i++) peak = Math.Max(peak, Math.Abs(sum[i]));
+            for (int i = 0; i < sum.Length; i++) peak = Math.Max(peak, Math.Abs(sum[i]));
             double gain = 32767.0 / peak;
-            short[] result = new short[length];
-            for (int i = 0; i < length; i++) result[i] = (short)(sum[i] * gain);
+            short[] result = new short[sum.Length];
+            for (int i = 0; i < sum.Length; i++) result[i] = (short)(sum[i] * gain);
             return result;
         }
 
@@ -85,50 +109,80 @@ namespace JohnBeClippin
             return Audible(data) ? data : null;
         }
 
+        // Only the short, faded selections need to stay in memory until
+        // the MP3 pass. Delay creating the directory until a source is audible.
+        static void Stage(string folder, Dictionary<string,short[]> cuts, string name, short[] data)
+        {
+            if (cuts.Count == 0) Directory.CreateDirectory(folder);
+            WriteWave(Path.Combine(folder, name + ".wav"),data);
+            int start = AutoStart(data);
+            cuts.Add(name,Selection(data,start,Math.Min(Limit,data.Length/2-start)));
+        }
+
+        static short[] StageApps(Take take, string folder, Dictionary<string,short[]> cuts, bool needPc)
+        {
+            short[] single = null;
+            int[] sum = null;
+            foreach (var channel in take.Apps)
+            {
+                var data = Snapshot(channel,take);
+                if (data == null) continue;
+                string name = SafeName(channel.Name);
+                string key = name;
+                for (int i = 2; cuts.ContainsKey(key); i++) key = name + " (" + i + ")";
+                Stage(folder,cuts,key,data);
+
+                // With no PC loopback, build its fallback from the app tracks.
+                // Preserve a single track exactly and normalize multiple apps
+                // only once, after all their samples have been added.
+                if (!needPc) continue;
+                if (sum == null)
+                {
+                    if (single == null) { single = data; continue; }
+                    sum = new int[data.Length];
+                    for (int i = 0; i < sum.Length; i++) sum[i] = single[i];
+                    single = null;
+                }
+                for (int i = 0; i < sum.Length; i++) sum[i] += data[i];
+            }
+            return sum == null ? single : Normalize(sum);
+        }
+
         public static Clip Save(Take take, string root)
         {
             // Wait for in-flight capture packets, but always cut at the keypress.
             Thread.Sleep(90);
-            var pc = Snapshot(take.Pc, take);
-            var mic = Snapshot(take.Mic, take);
-            var apps = new Dictionary<string, short[]>(StringComparer.OrdinalIgnoreCase);
-            foreach (var channel in take.Apps)
-            {
-                var data = Snapshot(channel, take);
-                if (data == null) continue;
-                string name = SafeName(channel.Name);
-                string key = name;
-                for (int i = 2; apps.ContainsKey(key); i++) key = name + " (" + i + ")";
-                apps.Add(key, data);
-            }
-            if (pc == null && apps.Count > 0) pc = Mix(apps.Values.ToArray());
-            if (pc == null && mic == null)
-                throw new InvalidOperationException("No sound in this window. Play audio or check your sources.");
-            var tracks = new Dictionary<string, short[]>();
-            if (pc != null && mic != null) tracks.Add("Full mix", Mix(new[] { pc, mic }));
-            if (pc != null) tracks.Add("PC audio", pc);
-            if (mic != null) tracks.Add("Microphone", mic);
-            foreach (var p in apps) tracks.Add(p.Key, p.Value);
             string label = "Clip " + take.Time.ToString("yyyy-MM-dd  HH-mm-ss.fff", CultureInfo.InvariantCulture);
             // The library only sees complete saves. Keep in-progress files beside
             // their final destination so a single rename publishes the whole set.
             string pending = Path.Combine(root, ".jbc-" + Guid.NewGuid().ToString("N"));
             string folder = Path.Combine(pending, "Tracks");
-            Directory.CreateDirectory(folder);
-            foreach (var pair in tracks)
-                WriteWave(Path.Combine(folder, pair.Key + ".wav"), pair.Value);
+            var cuts = new Dictionary<string,short[]>(StringComparer.OrdinalIgnoreCase);
+            var pc = Snapshot(take.Pc,take);
+            var mic = Snapshot(take.Mic,take);
+            bool fallback = pc == null;
+            if (fallback) pc = StageApps(take,folder,cuts,true);
+            if (pc == null && mic == null)
+                throw new InvalidOperationException("No sound in this window. Play audio or check your sources.");
+            if (pc != null) Stage(folder,cuts,"PC audio",pc);
+            if (mic != null) Stage(folder,cuts,"Microphone",mic);
+            bool missingMic = take.MicHeld && mic == null;
+            if (pc != null && mic != null)
+            {
+                MixPair(pc,mic,pc);
+                Stage(folder,cuts,"Full mix",pc);
+            }
+            if (!fallback) StageApps(take,folder,cuts,false);
+
             var clip = Clip.Load(pending);
-            if (take.MicHeld && mic == null)
+            if (missingMic)
                 clip.Warning = "Clip saved. Push to talk was held but the mic was silent. Check the input and mute switch.";
             foreach (string file in clip.Tracks)
             {
                 string name = Clip.FileName(file);
-                var data = tracks[name];
                 try
                 {
-                    int start = AutoStart(data);
-                    Export(Path.Combine(pending, name + ".mp3"), data, start,
-                           Math.Min(Limit, data.Length / 2 - start));
+                    WriteMp3(Path.Combine(pending, name + ".mp3"),cuts[name]);
                 }
                 catch (Exception e)
                 {
@@ -190,7 +244,11 @@ namespace JohnBeClippin
 
         public static void Export(string file, short[] data, int start, int length)
         {
-            var samples = Selection(data, start, length);
+            WriteMp3(file,Selection(data,start,length));
+        }
+
+        static void WriteMp3(string file, short[] samples)
+        {
             string temp = Path.Combine(Path.GetDirectoryName(file), Guid.NewGuid().ToString("N") + ".mp3");
             try
             {
@@ -257,7 +315,7 @@ namespace JohnBeClippin
                 f.ReadInt32() != 0x61746164)
                 throw new InvalidDataException("Expected a JohnBeClippin stereo WAV.");
             int size = f.ReadInt32();
-            if (size <= 0 || size % 4 != 0 || size > 120 * Rate * 4 || size != f.BaseStream.Length - 44)
+            if (size <= 0 || size % 4 != 0 || size > History.MaxSeconds * Rate * 4 || size != f.BaseStream.Length - 44)
                 throw new InvalidDataException("Invalid recording length.");
             return size;
         }

@@ -170,7 +170,7 @@
                       <Grid>
                         <Button x:Name="Minus" HorizontalAlignment="Left" Style="{StaticResource Quiet}" FontSize="18" Width="36" Content="−" ToolTip="Five seconds shorter" AutomationProperties.Name="Subtract five seconds"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                          <TextBox x:Name="Seconds" Text="15" Foreground="White" Background="Transparent" CaretBrush="White" SelectionBrush="#9570FF" BorderThickness="0" MaxLength="3" Padding="0" Width="33" TextAlignment="Center" FontSize="16" FontWeight="SemiBold" ToolTip="Type 1 to 120 seconds" AutomationProperties.Name="Clip length in seconds"/>
+                          <TextBox x:Name="Seconds" Text="15" Foreground="White" Background="Transparent" CaretBrush="White" SelectionBrush="#9570FF" BorderThickness="0" MaxLength="3" Padding="0" Width="33" TextAlignment="Center" FontSize="16" FontWeight="SemiBold" AutomationProperties.Name="Clip length in seconds"/>
                           <TextBlock Text="s" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="-1,0,6,0"/>
                         </StackPanel>
                         <Button x:Name="Plus" HorizontalAlignment="Right" Style="{StaticResource Quiet}" FontSize="18" Width="36" Content="+" ToolTip="Five seconds longer" AutomationProperties.Name="Add five seconds"/>

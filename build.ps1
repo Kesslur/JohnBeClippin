@@ -13,7 +13,7 @@ $output = if ($Stage) { 'build\JohnBeClippin.exe' } else { 'JohnBeClippin.exe' }
 if ($LASTEXITCODE) { throw 'JohnBeClippin compilation failed' }
 Get-Item -LiteralPath $output | Select-Object FullName,Length
 $probes = @()
-if ($Test) { $probes += @('CoreProbe','MicGateProbe','TrackMixProbe','Mp3Probe','AudioFileProbe','SoundProbe','FirstRunProbe','DiscordProbe','TalkSwitchProbe','UiProbe') }
+if ($Test) { $probes += @('IdentityProbe','CoreProbe','MicGateProbe','TrackMixProbe','Mp3Probe','AudioFileProbe','SoundProbe','FirstRunProbe','DiscordProbe','TalkSwitchProbe','UiProbe') }
 if ($Stress) { $probes += @('BufferStress','SaveStress','EditorStress','LibraryStress') }
 if ($RecycleTest) { $probes += 'RecycleProbe' }
 if ($PlaybackTest -or $Hardware) { $probes += @('DesktopProbe','AudioPlaybackProbe') }
@@ -23,7 +23,9 @@ foreach ($probe in $probes) {
     $entry = if ($probe -in @('WasapiProbe','DiscoveryProbe')) { "JohnBeClippin.$probe" } else { $probe }
     & $csc @flags @refs /target:exe "/out:build\$probe.exe" "/main:$entry" src\*.cs "tests\$probe.cs"
     if ($LASTEXITCODE) { throw "Could not compile $probe" }
-    if ($probe -eq 'DevicesProbe' -and -not $Hardware) {
+    if ($probe -eq 'IdentityProbe') {
+        & ".\build\$probe.exe" $output
+    } elseif ($probe -eq 'DevicesProbe' -and -not $Hardware) {
         & ".\build\$probe.exe" --grouping-only
     } else {
         & ".\build\$probe.exe"

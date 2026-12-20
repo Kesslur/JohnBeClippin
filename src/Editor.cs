@@ -205,20 +205,17 @@ namespace JohnBeClippin
                 rows.Children.Add(row);
                 btn.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { TrackKey(lane,e); };
             }
-            if (clip.Imported)
-            {
-                detailStart = -1;
-                detailTime = Text("",true);
-                detailTime.Visibility = Visibility.Collapsed;
-                detailTime.Margin = new Thickness(9,11,0,2);
-                detailTime.Foreground = Color("Accent");
-                panel.Children.Add(detailTime);
-                detail = new Wave { Height = 100, Margin = new Thickness(9,5,9,0),
-                    Visibility = Visibility.Collapsed, Chosen = () => selected.Label.Focus(),
-                    Edited = () => SetRange(detailStart + detail.Start,detailStart + detail.End) };
-                root.RegisterName("Detail",detail);
-                panel.Children.Add(detail);
-            }
+            detailStart = -1;
+            detailTime = Text("",true);
+            detailTime.Visibility = Visibility.Collapsed;
+            detailTime.Margin = new Thickness(9,11,0,2);
+            detailTime.Foreground = Color("Accent");
+            panel.Children.Add(detailTime);
+            detail = new Wave { Height = lanes.Length > 2 ? 72 : 100, Margin = new Thickness(9,5,9,0),
+                Visibility = Visibility.Collapsed, Chosen = () => selected.Label.Focus(),
+                Edited = () => SetRange(detailStart + detail.Start,detailStart + detail.End) };
+            root.RegisterName("Detail",detail);
+            panel.Children.Add(detail);
             var hint = Text(lanes.Length == 1 ? "Drag the highlight to move it or either edge to trim." :
                 "Check tracks to mix them. Use Solo to hear one track. Drag the edges to trim.",true);
             hint.TextWrapping = TextWrapping.Wrap;
@@ -502,7 +499,7 @@ namespace JohnBeClippin
                 lane.Wave.End = end;
                 lane.Wave.InvalidateVisual();
             }
-            if (detail != null && frames > 30 * History.Rate)
+            if (detail != null && frames > TrackOverview.FineTrimThreshold)
             {
                 if (detailStart < 0 || start < detailStart || end > detailStart + DetailFrames)
                 {

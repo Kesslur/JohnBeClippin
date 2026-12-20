@@ -66,6 +66,39 @@ internal static class BufferStress
         Check(bars.All(x => x == 0),"Peak from before the requested window");
     }
 
+    static void FiveMinutes()
+    {
+        const int seconds = 300;
+        var h = new History(seconds,Origin);
+        // Each second carries a distinct stereo marker. Include enough audio
+        // on both sides to wrap the ring and overwrite the oldest marked page.
+        var block = new short[Rate*2];
+        for (int s=0; s<seconds+2; s++)
+        {
+            for (int i=0; i<block.Length; i+=2)
+            {
+                block[i] = (short)(100+s);
+                block[i+1] = (short)(-100-s);
+            }
+            h.Append(Stamp(Origin+(long)s*Rate),block,Rate);
+        }
+        long first = Origin+2*Rate;
+        var bars = new int[seconds];
+        h.Peaks(first,seconds*Rate,bars);
+        for (int s=0; s<seconds; s++)
+            Check(bars[s] == 102+s,"Incorrect peak at replay second "+s);
+        var snapshot = h.Reserve(first,seconds*Rate);
+        h.Append(Stamp(first+seconds*Rate),Stereo(2*Rate,19000),2*Rate);
+        var data = snapshot();
+        Check(data != null && data.Length == seconds*Rate*2,"Five-minute snapshot has the wrong length");
+        for (int f=0; f<seconds*Rate; f++)
+        {
+            int marker = 102+f/Rate;
+            if (data[f*2] != marker || data[f*2+1] != -marker)
+                throw new Exception("Five-minute stereo mismatch at frame "+f);
+        }
+    }
+
     static void PendingTake()
     {
         // Supply five seconds of prehistory without sleeping or starting WASAPI.
@@ -118,7 +151,7 @@ internal static class BufferStress
         {
             if (p > 0 && p % 25 == 0)
             {
-                seconds = p < 5000 ? 1 : rng.Next(1,121);
+                seconds = p < 5000 ? 1 : rng.Next(1,History.MaxSeconds+1);
                 h.Resize(seconds,Origin+(long)p*Packet);
                 oldest = Math.Max(oldest,p-seconds*100);
             }
@@ -186,6 +219,7 @@ internal static class BufferStress
     {
         Test("Expand after idle",GrowAfterSilence);
         Test("One-second waveform",ShortWindow);
+        Test("Five-minute stereo replay with ring wrap and delayed snapshot",FiveMinutes);
         Test("Shorten during a pending save",PendingTake);
         Test("Overlapping delayed saves across wraps",Overlap);
         Test("300 s stereo simulation, 30,000 packet slots, gaps, jitter, repeats and 1,199 resizes",Simulate);
