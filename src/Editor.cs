@@ -21,6 +21,7 @@ namespace JohnBeClippin
             internal Border Row;
             internal TextBlock Mark;
             internal Wave Wave;
+            internal TrackOverview Source;
         }
 
         SoundPlayer player;
@@ -291,6 +292,7 @@ namespace JohnBeClippin
                         if (frames != 0 && overview.Frames != frames)
                             throw new InvalidDataException("Track length differs from the other channels.");
                         frames = overview.Frames;
+                        lane.Source = overview;
                         lane.Wave.Load(overview);
                         lane.Label.IsEnabled = true;
                         if (selected == null)
@@ -414,7 +416,7 @@ namespace JohnBeClippin
             try
             {
                 var wave = selected.Wave;
-                var data = TrackOverview.ReadCut(selected.File,wave.Start,wave.End-wave.Start);
+                var data = selected.Source.ReadCut(wave.Start,wave.End-wave.Start);
                 Play(Clips.Selection(data,0,data.Length/2),preview);
             }
             catch (Exception e) { Toast(e.Message); }
@@ -426,13 +428,13 @@ namespace JohnBeClippin
             StopPreview();
             var button = export;
             button.IsEnabled = false;
-            string source = selected.File;
+            var source = selected.Source;
             int start = selected.Wave.Start, count = selected.Wave.End - start;
-            string file = Path.Combine(editing.Folder, Clip.FileName(source) + " - cut " + DateTime.Now.ToString("HH-mm-ss-fff") + ".mp3");
+            string file = Path.Combine(editing.Folder, Clip.FileName(selected.File) + " - cut " + DateTime.Now.ToString("HH-mm-ss-fff") + ".mp3");
             work++;
             try
             {
-                await Task.Run(() => Clips.Export(file,TrackOverview.ReadCut(source,start,count),0,count));
+                await Task.Run(() => Clips.Export(file,source.ReadCut(start,count),0,count));
                 Toast("New Soundboard MP3 saved.");
                 if (!offline && !quitAfterWrite) Browse(file);
             }

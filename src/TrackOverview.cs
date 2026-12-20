@@ -11,11 +11,15 @@ namespace JohnBeClippin
         public const int Bars = 119;
         public readonly int[] Peaks = new int[Bars];
         public readonly int Frames, SuggestedStart;
+        readonly string path;
+        readonly DateTime modified;
 
         public TrackOverview(string path, CancellationToken cancel)
         {
+            this.path = path;
             using (var f = new BinaryReader(File.OpenRead(path)))
             {
+                modified = File.GetLastWriteTimeUtc(path);
                 Frames = Clips.ValidateWave(f) / 4;
                 var block = new byte[32768];
                 var pcm = new short[block.Length/2];
@@ -56,12 +60,14 @@ namespace JohnBeClippin
             }
         }
 
-        public static short[] ReadCut(string path, int start, int count)
+        public short[] ReadCut(int start, int count)
         {
             using (var f = new BinaryReader(File.OpenRead(path)))
             {
-                int frames = Clips.ValidateWave(f) / 4;
-                if (count < 1 || count > Clips.Limit || start < 0 || start > frames-count)
+                // A source may have been replaced since the editor drew its peaks.
+                // Keep the read handle open throughout the check and the cut.
+                if (Clips.ValidateWave(f) / 4 != Frames || File.GetLastWriteTimeUtc(path) != modified ||
+                    count < 1 || count > Clips.Limit || start < 0 || start > Frames-count)
                     throw new InvalidDataException("The selected track has changed. Reopen the clip.");
                 f.BaseStream.Seek(start*4,SeekOrigin.Current);
                 var block = new byte[count*4];

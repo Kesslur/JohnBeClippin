@@ -1,0 +1,204 @@
+// Offline WPF stress scenarios. All input and output stays in an isolated
+// temporary fixture under build. No devices, shortcuts, playback or startup.
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using JohnBeClippin;
+
+internal static class EditorStress
+{
+    const int Rate = History.Rate;
+    static int checks;
+    static StackPanel editor;
+
+    static void Check(bool passed, string description)
+    {
+        if (!passed) throw new Exception(description);
+        checks++;
+    }
+
+    static void Until(Func<bool> condition, string reason)
+    {
+        if (condition()) { checks++; return; }
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5) };
+        var end = new DispatcherFrame();
+        var timeout = Stopwatch.StartNew();
+        timer.Tick += delegate
+        {
+            if (condition() || timeout.ElapsedMilliseconds >= 10000) end.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(end);
+        timer.Stop();
+        Check(condition(),reason);
+    }
+
+    static void Click(Button b)
+    {
+        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    static T Named<T>(string id) where T:FrameworkElement
+    {
+        return (T)editor.FindName(id);
+    }
+
+    static string MakeWave(string root, string name, int frames)
+    {
+        var path = Path.Combine(root,name+".wav");
+        var data = new short[frames*2];
+        for (int i=0; i<frames; i+=53)
+        {
+            data[i*2] = (short)(i%11000);
+            data[i*2+1] = (short)(-i%9000);
+        }
+        data[0] = Int16.MinValue;
+        data[data.Length-1] = Int16.MaxValue;
+        Clips.WriteWave(path,data);
+        return path;
+    }
+
+    static Clip Fixture(string folder, params string[] files)
+    {
+        return new Clip { Folder = folder, Tracks = files };
+    }
+
+    static void Hammer(Shell shell, string folder, string longPath, string shortPath)
+    {
+        var longClip = Fixture(folder,longPath);
+        var shortClip = Fixture(folder,shortPath);
+        for (int i=0; i<60; ++i)
+        {
+            shell.Edit((i%2)==0 ? longClip : shortClip);
+            if (i%3==0) Click((Button)((DockPanel)editor.Children[0]).Children[0]);
+        }
+
+        var many = Fixture(folder,Enumerable.Range(0,12)
+            .Select(i => MakeWave(folder,"App - " + i,7*Rate)).ToArray());
+        shell.Edit(many);
+        var waves = Enumerable.Range(0,12).Select(i => Named<Wave>("Wave"+i)).ToArray();
+        var buttons = Enumerable.Range(0,12).Select(i => Named<Button>("Track"+i)).ToArray();
+        Until(() => waves.All(w=>w.HasPeaks),"Canceled load clobbered latest clip");
+        var length = Named<Slider>("Duration");
+        var shift = ((DockPanel)length.Parent).Children.OfType<Button>().ToArray();
+        Check(shift.Length==2,"Time adjustment buttons");
+        var random = new Random(207);
+        for (int n=0; n<1000; n++)
+        {
+            int index = random.Next(waves.Length);
+            Click(buttons[index]);
+            Check(waves[index].IsSelected && waves.Count(w => w.IsSelected) == 1,"Exactly one track selected");
+            length.Value = n%7 == 0 ? .1 : n%7 == 1 ? 4.9 : .1+random.NextDouble()*4.8;
+            Click(shift[n%2]);
+            var sample = waves[index];
+            Check(sample.Start>=0 && sample.End<=7*Rate && sample.End-sample.Start>=Rate/10 &&
+                sample.End-sample.Start<=Clips.Limit,"Trim bounds");
+            Check(waves.All(w => w.Start==sample.Start && w.End==sample.End),"Synchronized selection");
+        }
+
+        shell.Edit(shortClip);
+        Until(() => Named<Wave>("Wave0").HasPeaks,"Minimum clip load");
+        length = Named<Slider>("Duration");
+        length.Value = 4.9;
+        Check(Named<Wave>("Wave0").Start==0 && Named<Wave>("Wave0").End==Rate/10,"Clamp minimum clip");
+    }
+
+    static void ReadFailures(Shell shell, string folder, string longPath, string shortPath)
+    {
+        string broken = Path.Combine(folder,"Corrupt.wav");
+        File.WriteAllText(broken,"not a wave");
+        string absent = Path.Combine(folder,"Unavailable.wav");
+        // Windows will refuse access to one track. The malformed file, the
+        // missing path and the wrong-duration WAV must leave valid lanes usable.
+        using (var inaccessible = new FileStream(Path.Combine(folder,"Busy.wav"),
+            FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
+        {
+            shell.Edit(Fixture(folder,broken,longPath,absent,shortPath,inaccessible.Name,longPath));
+            Until(() => Named<Wave>("Wave5").HasPeaks,"Recover after invalid lanes");
+            foreach (int index in new[] {0,2,3,4})
+                Check(!Named<Button>("Track"+index).IsEnabled && !Named<Wave>("Wave"+index).HasPeaks,
+                    "Keep invalid lane disabled");
+            var good = Named<Wave>("Wave1");
+            Check(good.IsSelected && good.End==120*Rate && good.Start==120*Rate-Clips.Limit,
+                "Maximum clip auto-selection");
+            var length = Named<Slider>("Duration");
+            var shifts = ((DockPanel)length.Parent).Children.OfType<Button>().ToArray();
+            for (int i=0; i<1205; i++) Click(shifts[1]);
+            Check(good.Start==0 && good.End==Clips.Limit,"Clamp beginning");
+            for (int i=0; i<1205; i++) Click(shifts[0]);
+            Check(good.Start==120*Rate-Clips.Limit && good.End==120*Rate,"Clamp end");
+            shell.Edit(Fixture(folder,absent,broken));
+            var label = Named<Button>("Track1");
+            Until(()=>((Border)((DockPanel)label.Parent).Parent).ToolTip != null,"All-broken load settled");
+            Check(!Named<Button>("Export").IsEnabled && !Named<Slider>("Duration").IsEnabled,"Block broken export");
+        }
+    }
+
+    static void Replacement(Shell shell, string folder)
+    {
+        // A WAV from a different recording replaces the original while the
+        // waveform remains on screen. Its duration still includes the selection.
+        string path = MakeWave(folder,"Original",Rate);
+        shell.Edit(Fixture(folder,path));
+        Until(() => Named<Wave>("Wave0").HasPeaks,"Load original");
+        File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddMinutes(-5));
+        var button = Named<Button>("Export");
+        Click(button);
+        Until(()=>button.IsEnabled,"Same-length stale export finished");
+        Check(Directory.GetFiles(folder,"*.mp3").Length==0,"Export ignored the changed modification stamp");
+        shell.Edit(Fixture(folder,path));
+        Until(() => Named<Wave>("Wave0").HasPeaks,"Load updated original");
+        var timestamp = File.GetLastWriteTimeUtc(path);
+        string replacement = MakeWave(folder,"Replacement",Rate*2);
+        File.Copy(replacement,path,true);
+        File.SetLastWriteTimeUtc(path,timestamp);
+        button = Named<Button>("Export");
+        Click(button);
+        Until(()=>button.IsEnabled,"Export finished");
+        Check(Directory.GetFiles(folder,"*.mp3").Length==0,"Export used a replaced WAV with stale waveform data");
+        shell.Edit(Fixture(folder,path));
+        Until(() => Named<Wave>("Wave0").HasPeaks,"Reopen replaced track");
+        button = Named<Button>("Export");
+        Click(button);
+        Until(()=>button.IsEnabled,"Export recovered");
+        Check(Directory.GetFiles(folder,"*.mp3").Length==1,"Reopened track can export");
+    }
+
+    [STAThread]
+    static int Main()
+    {
+        string home = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
+        string root = Path.GetFullPath(Path.Combine(home,"EditorStress-"+Guid.NewGuid().ToString("N")));
+        try
+        {
+            Directory.CreateDirectory(root);
+            var timer = Stopwatch.StartNew();
+            var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var shell = new Shell(new Settings { Folder=root },true);
+            editor = (StackPanel)shell.Window.FindName("Editor");
+            string longPath = MakeWave(root,"Long",120*Rate);
+            string shortPath = MakeWave(root,"Short",Rate/10);
+            Hammer(shell,root,longPath,shortPath);
+            ReadFailures(shell,root,longPath,shortPath);
+            Replacement(shell,root);
+            shell.Window.Close();
+            app.Shutdown();
+            Console.WriteLine("Editor stress passed {0} checks in {1} ms. 60 rapid opens, 1,000 switches, 12 tracks, 0.1–120s.",
+                checks,timer.ElapsedMilliseconds);
+            return 0;
+        }
+        catch(Exception e) { Console.Error.WriteLine(e); return 1; }
+        finally
+        {
+            if (Directory.Exists(root) && String.Equals(Path.GetDirectoryName(root),home.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)
+                && Path.GetFileName(root).StartsWith("EditorStress-",StringComparison.Ordinal))
+                Directory.Delete(root,true);
+        }
+    }
+}

@@ -30,11 +30,12 @@ namespace JohnBeClippin
             if (!Directory.Exists(folder)) return new Clip[0];
             var clips = new List<Clip>();
             foreach (string dir in Directory.EnumerateDirectories(folder, "Clip *")
-                .OrderByDescending(s => s).Take(40))
+                .OrderByDescending(s => s,StringComparer.Ordinal))
             {
                 try { var clip = Load(dir); if (clip != null) clips.Add(clip); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
+                if (clips.Count == 40) break;
             }
             return clips.ToArray();
         }
@@ -78,8 +79,7 @@ namespace JohnBeClippin
 
         static short[] Snapshot(Channel c, Take take)
         {
-            if (c == null || !c.Buffer.HasSignal(take.First)) return null;
-            var data = c.Buffer.Read(take.First, take.Frames);
+            var data = take.Read(c);
             return Audible(data) ? data : null;
         }
 
@@ -108,13 +108,14 @@ namespace JohnBeClippin
             if (mic != null) tracks.Add("Microphone", mic);
             foreach (var p in apps) tracks.Add(p.Key, p.Value);
             string label = "Clip " + take.Time.ToString("yyyy-MM-dd  HH-mm-ss.fff", CultureInfo.InvariantCulture);
-            string path = Path.Combine(root, label);
-            for (int n = 2; Directory.Exists(path); n++) path = Path.Combine(root, label + " (" + n + ")");
-            string folder = Path.Combine(path, "Tracks");
+            // The library only sees complete saves. Keep in-progress files beside
+            // their final destination so a single rename publishes the whole set.
+            string pending = Path.Combine(root, ".jbc-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(pending, "Tracks");
             Directory.CreateDirectory(folder);
             foreach (var pair in tracks)
                 WriteWave(Path.Combine(folder, pair.Key + ".wav"), pair.Value);
-            var clip = Clip.Load(path);
+            var clip = Clip.Load(pending);
             foreach (string file in clip.Tracks)
             {
                 string name = Clip.FileName(file);
@@ -122,7 +123,7 @@ namespace JohnBeClippin
                 try
                 {
                     int start = AutoStart(data);
-                    Export(Path.Combine(path, name + ".mp3"), data, start,
+                    Export(Path.Combine(pending, name + ".mp3"), data, start,
                            Math.Min(Limit, data.Length / 2 - start));
                 }
                 catch (Exception e)
@@ -131,7 +132,22 @@ namespace JohnBeClippin
                     break;
                 }
             }
-            return clip;
+            // Directory.Move fails if a simultaneous writer won this name.
+            // Never open another take's directory for writing.
+            for (int n = 1; ; n++)
+            {
+                string path = Path.Combine(root,n == 1 ? label : label + " (" + n + ")");
+                if (Directory.Exists(path) || File.Exists(path)) continue;
+                try { Directory.Move(pending,path); }
+                catch (IOException)
+                {
+                    if (Directory.Exists(path) || File.Exists(path)) continue;
+                    throw;
+                }
+                clip.Folder = path;
+                clip.Tracks = clip.Tracks.Select(f => Path.Combine(path,"Tracks",Path.GetFileName(f))).ToArray();
+                return clip;
+            }
         }
 
         // Leave a short tail after the final sound so reaction time doesn't
