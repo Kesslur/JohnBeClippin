@@ -35,6 +35,16 @@
       <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Data" Value="M1 3 Q1 2 2 2 H7 L9 4 H16 Q17 4 17 5 V14 Q17 15 16 15 H2 Q1 15 1 14 Z M1 6.5 H17"/>
     </Style>
+    <Style x:Key="TrashMark" TargetType="Path">
+      <Setter Property="Stroke" Value="#FF989E"/>
+      <Setter Property="StrokeThickness" Value="1.5"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/>
+      <Setter Property="StrokeEndLineCap" Value="Round"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="Data" Value="M1.5 4.5 H16.5 M6 4 V2.5 Q6 1.5 7 1.5 H11 Q12 1.5 12 2.5 V4 M3.5 5 L4.3 15.5 Q4.4 17 6 17 H12 Q13.6 17 13.7 15.5 L14.5 5 M7 8 V13.5 M11 8 V13.5"/>
+    </Style>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="Background" Value="#2B2C35"/>
@@ -275,6 +285,27 @@
       <Border x:Name="Notice" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="598" Margin="10,0,10,18" Background="#373447" BorderBrush="#615B7C" BorderThickness="1" CornerRadius="10" Padding="15,10">
         <TextBlock x:Name="Message" TextWrapping="Wrap" FontWeight="SemiBold"/>
       </Border>
+      <Grid x:Name="DeletePanel" Grid.RowSpan="2" Visibility="Collapsed" Background="#B6090A10" KeyboardNavigation.TabNavigation="Cycle">
+        <Border x:Name="DeleteBackdrop" Background="Transparent"/>
+        <Border Style="{StaticResource Panel}" Width="422" VerticalAlignment="Center" HorizontalAlignment="Center"
+                BorderBrush="#494852" Padding="23,21">
+          <StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <Border Background="#422A33" CornerRadius="9" Width="36" Height="36" Margin="0,0,12,0">
+                <Path Style="{StaticResource TrashMark}"/>
+              </Border>
+              <TextBlock Text="Delete this clip?" Style="{StaticResource Heading}" FontSize="19"/>
+            </StackPanel>
+            <TextBlock x:Name="DeleteName" FontWeight="SemiBold" Margin="0,17,0,5"/>
+            <TextBlock x:Name="DeleteDetails" TextWrapping="Wrap" FontSize="14" LineHeight="21" Foreground="#C2C2CF"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+              <Button x:Name="CancelDelete" Content="Cancel" MinWidth="90" Height="38" Margin="0,0,10,0"/>
+              <Button x:Name="ConfirmDelete" Content="Delete clip" MinWidth="115" Height="38" Foreground="#32141C"
+                      Background="#FF989E" BorderBrush="#FFABB2"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
     </Grid>
   </Border>
 </Window>

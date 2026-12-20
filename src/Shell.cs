@@ -114,6 +114,9 @@ namespace JohnBeClippin
                 if (e.ButtonState == MouseButtonState.Pressed) Window.DragMove();
             };
             On("Exit", Window.Close);
+            On("CancelDelete", DismissDelete);
+            On("ConfirmDelete", DeleteSelected);
+            Box("DeleteBackdrop").MouseLeftButtonDown += delegate { DismissDelete(); };
             On("Minimize", Hide);
             On("Pause", Toggle);
             On("Save", Save);
@@ -176,6 +179,7 @@ namespace JohnBeClippin
         void Hide()
         {
             if (tray == null) return;
+            DismissDelete();
             CommitLength();
             Window.Hide();
         }
@@ -183,6 +187,7 @@ namespace JohnBeClippin
         public void Restore()
         {
             if (closing) return;
+            if (!Window.IsVisible) Reload();
             Window.WindowState = WindowState.Normal;
             Window.Show();
             Window.Activate();
@@ -377,6 +382,8 @@ namespace JohnBeClippin
 
         void KeyPressed(object sender, KeyEventArgs e)
         {
+            if (deleteRequest != null && e.Key == Key.Escape)
+            { DismissDelete(); e.Handled = true; return; }
             if (binding == 0)
             {
                 if (e.Key == Key.Escape && Find<Grid>("Options").Visibility == Visibility.Visible)
@@ -434,9 +441,9 @@ namespace JohnBeClippin
         {
             if (quitAfterWrite || closing) return;
             CommitLength();
+            if (work >= 2) { Toast("Two file operations are already in progress."); return; }
             var take = Audio.Mark();
             if (take == null) { Toast(Audio.Paused ? "Resume recording to save a clip." : "Audio is starting. Try again in a moment."); return; }
-            if (work >= 2) { Toast("Two exports are already in progress."); return; }
             string root = settings.Folder;
             work++;
             try

@@ -129,8 +129,8 @@ internal static class UiProbe
             var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
             tick.Tick += delegate
             {
-                if (++ticks > 150 || Directory.Exists(folder) && Directory.GetFiles(folder, "*.mp3", SearchOption.AllDirectories)
-                    .Any(p => Path.GetFileName(p) == "Microphone.mp3")) frame.Continue = false;
+                if (++ticks > 200 || ((StackPanel)window.FindName("Library")).Children.OfType<DockPanel>().Any())
+                    frame.Continue = false;
             };
             tick.Start();
             Dispatcher.PushFrame(frame);
@@ -139,6 +139,15 @@ internal static class UiProbe
             Check(clip.Tracks.Length == 5 && File.Exists(clip.MainMp3),"Save and list a complete clip");
             ((Border)window.FindName("Notice")).Visibility = Visibility.Collapsed;
             Snap(window,"home");
+            var list = (StackPanel)window.FindName("Library");
+            var row = list.Children.OfType<DockPanel>().Single();
+            var trash = row.Children.OfType<Button>().Single(b =>
+                System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "DeleteClip");
+            trash.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(((Grid)window.FindName("DeletePanel")).Visibility == Visibility.Visible,"Show delete confirmation");
+            Snap(window,"delete");
+            Click(window,"CancelDelete");
+            Check(Clip.Recent(folder).Length == 1 && File.Exists(clip.MainMp3),"Cancel preserves the clip");
             shell.Edit(clip);
             Check(((StackPanel)window.FindName("Home")).Visibility == Visibility.Collapsed,"Switch to editor");
             var editor = (StackPanel)window.FindName("Editor");

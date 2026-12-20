@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace JohnBeClippin
+{
+    // Bind the confirmation to a specific clip, even if saves refresh the list
+    // while the question is on screen. Only move a complete, ordinary clip folder.
+    internal sealed class ClipRemoval
+    {
+        static readonly Regex Label = new Regex(@"^Clip \d{4}-\d{2}-\d{2}  \d{2}-\d{2}-\d{2}\.\d{3}(?: \(\d+\))?$");
+        static readonly Regex Cut = new Regex(@" - cut \d{2}-\d{2}-\d{2}-\d{3}$");
+        readonly string folder;
+        readonly string[] contents;
+        internal readonly int Tracks;
+        internal readonly int Mp3s;
+
+        internal ClipRemoval(Clip clip, string root)
+        {
+            folder = Path.GetFullPath(clip.Folder);
+            RequireChild(root);
+            if (!Label.IsMatch(Path.GetFileName(folder))) throw Unexpected();
+            contents = Inspect();
+            Tracks = clip.Tracks.Length;
+            Mp3s = contents.Length - Tracks - 2;
+            if (Tracks == 0 || contents.Count(x => x.StartsWith("Tracks\\",StringComparison.Ordinal)) != Tracks ||
+                clip.Tracks.Any(p => !File.Exists(p))) throw Changed();
+        }
+
+        void RequireChild(string root)
+        {
+            var parent = Directory.GetParent(folder);
+            if (parent == null || !String.Equals(parent.FullName.TrimEnd('\\'),
+                Path.GetFullPath(root).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
+                throw new IOException("The clips folder changed. Select the clip again.");
+        }
+
+        static IOException Unexpected()
+        {
+            return new IOException("This folder contains unexpected items. Review it in File Explorer before deleting.");
+        }
+
+        static IOException Changed()
+        {
+            return new IOException("This clip changed. Check the refreshed list and try again.");
+        }
+
+        static string Identity(FileSystemInfo item, string name)
+        {
+            if ((item.Attributes & FileAttributes.ReparsePoint) != 0) throw Unexpected();
+            var file = item as FileInfo;
+            return name + "|" + item.CreationTimeUtc.Ticks + "|" + item.LastWriteTimeUtc.Ticks +
+                   "|" + (file == null ? 0 : file.Length);
+        }
+
+        string[] Inspect()
+        {
+            var top = new DirectoryInfo(folder);
+            var tracks = new DirectoryInfo(Path.Combine(folder, "Tracks"));
+            if (!top.Exists || !tracks.Exists) throw Changed();
+            var items = new List<string> { Identity(top,"."), Identity(tracks,"Tracks") };
+            var stems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in tracks.GetFileSystemInfos())
+            {
+                string name = Path.GetFileNameWithoutExtension(item.Name);
+                if (!(item is FileInfo) || !item.Name.EndsWith(".wav",StringComparison.OrdinalIgnoreCase) ||
+                    !(name == "PC audio" || name == "Full mix" || name == "Microphone" ||
+                      name.StartsWith("App - ",StringComparison.Ordinal))) throw Unexpected();
+                items.Add(Identity(item,"Tracks\\" + item.Name));
+                stems.Add(name);
+            }
+            foreach (var item in top.GetFileSystemInfos())
+            {
+                if (item is DirectoryInfo && item.Name == "Tracks") continue;
+                string name = Path.GetFileNameWithoutExtension(item.Name);
+                if (!(item is FileInfo) || !item.Name.EndsWith(".mp3",StringComparison.OrdinalIgnoreCase) ||
+                    !(stems.Contains(name) || stems.Contains(Cut.Replace(name,"")))) throw Unexpected();
+                items.Add(Identity(item,item.Name));
+            }
+            items.Sort(StringComparer.Ordinal);
+            return items.ToArray();
+        }
+
+        internal void Execute(string root, Action<string> recycle)
+        {
+            RequireChild(root);
+            if (!contents.SequenceEqual(Inspect())) throw Changed();
+            recycle(folder);
+        }
+    }
+}

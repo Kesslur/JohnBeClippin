@@ -160,6 +160,16 @@ namespace JohnBeClippin
             foreach (var clip in entries)
             {
                 var row = new DockPanel { Margin = new Thickness(14,12,14,12) };
+                var remove = Button("", () => AskDelete(clip), "Quiet");
+                remove.Content = new System.Windows.Shapes.Path { Style = Style("TrashMark") };
+                remove.Margin = new Thickness(8,0,0,0);
+                remove.Padding = new Thickness(0);
+                remove.Width = remove.Height = 36;
+                remove.ToolTip = "Delete clip";
+                System.Windows.Automation.AutomationProperties.SetName(remove, "Delete " + clip.Title);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(remove, "DeleteClip");
+                DockPanel.SetDock(remove,Dock.Right);
+                row.Children.Add(remove);
                 var go = Button("Trim & export", () => Edit(clip));
                 go.Foreground = Color("Accent");
                 go.VerticalAlignment = VerticalAlignment.Center;

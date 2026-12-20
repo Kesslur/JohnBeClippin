@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$Hardware)
+param([switch]$Test, [switch]$Hardware, [switch]$Stress, [switch]$RecycleTest)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -58,6 +58,8 @@ if ($LASTEXITCODE) { throw 'JohnBeClippin compilation failed' }
 Get-Item JohnBeClippin.exe | Select-Object FullName,Length
 $probes = @()
 if ($Test) { $probes += @('CoreProbe','Mp3Probe','UiProbe') }
+if ($Stress) { $probes += @('BufferStress','SaveStress','EditorStress','LibraryStress') }
+if ($RecycleTest) { $probes += 'RecycleProbe' }
 if ($Hardware) { $probes += @('DesktopProbe','DevicesProbe','WasapiProbe','DiscoveryProbe') }
 foreach ($probe in $probes) {
     $entry = if ($probe -in @('WasapiProbe','DiscoveryProbe')) { "JohnBeClippin.$probe" } else { $probe }

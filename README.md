@@ -21,6 +21,14 @@ The recorder and editor below show generated test audio. The mic starts off on a
 
 With a track focused, use **↑** or **↓** to switch sources, **←** or **→** to move by 0.1 seconds, **Shift** with those arrows to move by 0.01 seconds, and **Space** to preview. **Esc** returns to the clip list.
 
+## Delete a clip
+
+Click the red trash can beside **Trim & export**. Check the timestamp and the numbers of WAV and MP3 files, then select **Delete clip**. **Cancel** or **Esc** leaves the clip untouched.
+
+![A clip deletion confirmation showing five WAV tracks and five MP3s](docs/delete.png)
+
+The entire clip folder goes to the Windows Recycle Bin, including any trimmed exports stored there. Copies elsewhere are unaffected. To recover a clip, restore its folder from the Recycle Bin, then minimize and reopen JohnBeClippin from the tray. If the folder contains unexpected files, changes during confirmation, or cannot be recycled, the app stops the operation.
+
 ## Startup and upgrades
 
 At Windows sign-in the app runs in the notification area without opening its window. Click its tray icon or run the executable again to open it. Right-click the tray icon to save, pause or exit. To move or uninstall the app, turn off **Start with Windows** before removing the executable. Run it from its new location to update the launch path if startup was left on.
@@ -56,7 +64,11 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 ```powershell
 .\build.ps1
 .\build.ps1 -Test
+.\build.ps1 -Stress
+.\build.ps1 -RecycleTest
 .\build.ps1 -Hardware
 ```
 
 **-Test** exercises replay timing, silence, mic gating with generated samples, stereo mixing, MP3 frames, settings migration, UI rendering, synchronized trimming and file handling. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+
+**-Stress** uses synthetic audio and temporary files for buffer resizing, concurrent saves, rapid editor changes, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.
