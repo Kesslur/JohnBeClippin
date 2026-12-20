@@ -2,7 +2,11 @@
 
 A portable audio replay recorder for Windows 11 x64. Save the last 1–300 seconds of PC audio with one shortcut, then mix the apps and microphone tracks you want for your Discord Soundboard.
 
-[Download JohnBeClippin.exe from Releases](https://github.com/Kesslur/JohnBeClippin-Releases/releases/latest)
+[Download JohnBeClippin.exe](https://github.com/Kesslur/JohnBeClippin-Releases/releases/latest) · [All versions and source code](https://github.com/Kesslur/JohnBeClippin/releases)
+
+## License
+
+Copyright © 2026 Kesslur. JohnBeClippin is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). It comes without warranty. The license covers the source and releases in this repository, including the original JohnClipper v1.0.0. Each [release](https://github.com/Kesslur/JohnBeClippin/releases) includes the corresponding source under its version tag. See [Build and verify](#build-and-verify) to build the app.
 
 ## Record your first clip
 
