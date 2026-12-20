@@ -1,9 +1,7 @@
 using System;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
-using System.Windows.Markup;
 
 [assembly: AssemblyTitle("JohnClipper")]
 [assembly: AssemblyProduct("JohnClipper")]
@@ -23,6 +21,8 @@ namespace JohnClipper
                 if (!first) { show.Set(); return 0; }
                 try
                 {
+                    // A small 2-D level display doesn't need its own GPU context.
+                    System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                     var shell = new Shell(Settings.Load(), false);
                     var hook = ThreadPool.RegisterWaitForSingleObject(show, delegate {

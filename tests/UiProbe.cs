@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,13 +22,23 @@ internal static class UiProbe
         b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    static Channel Source(string name, int pid, long start, short[] samples)
+    {
+        var channel = new Channel(pid,name,null,15,null);
+        var replay = new History(15,start);
+        typeof(Channel).GetField("Buffer").SetValue(channel,replay);
+        replay.Append((long)(start*10000000.0/44100),samples,samples.Length/2);
+        channel.Ready = true;
+        return channel;
+    }
+
     static void Snap(Window window, string file)
     {
         var ui = (FrameworkElement)window.Content;
-        ui.Measure(new Size(676,756));
-        ui.Arrange(new Rect(0,0,676,756));
+        ui.Measure(new Size(676,772));
+        ui.Arrange(new Rect(0,0,676,772));
         ui.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(676,756,96,96,PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(676,772,96,96,PixelFormats.Pbgra32);
         bitmap.Render(ui);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -54,6 +65,8 @@ internal static class UiProbe
             Click(window,"Hotkey");
             shell.Assign(0x78);
             Check(config.Hotkey == 0x78,"Change global key");
+            Click(window,"Hotkey");
+            shell.Assign(0x77);
             Click(window,"Hold");
             Check(config.Mode == 2,"Select PTT");
             Click(window,"Talk");
@@ -67,17 +80,20 @@ internal static class UiProbe
             Check(!shell.Audio.Separate,"Disable app tracks");
             Click(window,"Split");
             Check(shell.Audio.Separate,"Enable app tracks");
+            Click(window,"Hold");
+            Click(window,"Talk");
+            shell.Assign(0x56);
             long now = History.Now;
-            var track = new Channel(-2,"PC audio",null,15,null);
             var data = new short[44100 * 24];
             for (int i=0; i<data.Length; i++)
                 data[i] = (short)(Math.Sin(i*.024) * 16500 * Math.Sin(i * .00002) * (.6+.4*Math.Cos(i*.000075)));
             long start = now - data.Length / 2;
-            var replay = new History(15,start);
-            typeof(Channel).GetField("Buffer").SetValue(track,replay);
-            replay.Append((long)(start*10000000.0/44100),data,data.Length/2);
-            track.Ready = true;
-            shell.Audio.Pc = track;
+            var sources = (Dictionary<int,Channel>)typeof(Recorder).GetField("apps",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(shell.Audio);
+            sources[1] = Source("Discord",1,start,data);
+            sources[2] = Source("Game",2,start,data.Select(x=>(short)(x/4)).ToArray());
+            shell.Audio.Pc = Source("PC audio",-2,start,data);
+            shell.Audio.Mic = Source("Microphone",-1,start,data.Select(x=>(short)(x/8)).ToArray());
             shell.Audio.Since = start;
             shell.Audio.Paused = false;
             Click(window,"Plus");
@@ -89,18 +105,38 @@ internal static class UiProbe
             tick.Tick += delegate
             {
                 if (++ticks > 150 || Directory.Exists(folder) && Directory.GetFiles(folder, "*.mp3", SearchOption.AllDirectories)
-                    .Any(p => Path.GetFileName(p) == "PC audio.mp3")) frame.Continue = false;
+                    .Any(p => Path.GetFileName(p) == "Microphone.mp3")) frame.Continue = false;
             };
             tick.Start();
             Dispatcher.PushFrame(frame);
             tick.Stop();
             var clip = Clip.Recent(folder).Single();
-            Check(File.Exists(clip.MainMp3),"Save and list a complete clip");
+            Check(clip.Tracks.Length == 5 && File.Exists(clip.MainMp3),"Save and list a complete clip");
             ((Border)window.FindName("Notice")).Visibility = Visibility.Collapsed;
             Snap(window,"home");
             shell.Edit(clip);
             Snap(window,"editor");
             Check(((StackPanel)window.FindName("Home")).Visibility == Visibility.Collapsed,"Switch to editor");
+            var editor = (StackPanel)window.FindName("Editor");
+            var buttons = (WrapPanel)editor.Children[1];
+            ((Button)buttons.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var tools = (StackPanel)((Border)editor.Children[2]).Child;
+            var controls = (DockPanel)tools.Children[3];
+            var duration = controls.Children.OfType<Slider>().Single();
+            duration.Value = 1.75;
+            var selection = (Wave)tools.Children[1];
+            Check(selection.End - selection.Start == 77175,"Fine-tune duration");
+            var export = (Button)((DockPanel)tools.Children[4]).Children[1];
+            export.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ticks = 0;
+            var wait = new DispatcherFrame();
+            var progress = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            progress.Tick += delegate { if (export.IsEnabled || ++ticks > 100) wait.Continue=false; };
+            progress.Start();
+            Dispatcher.PushFrame(wait);
+            progress.Stop();
+            var cut = new FileInfo(Directory.GetFiles(clip.Folder,"App - Discord - cut *.mp3").Single());
+            Check(cut.Length > 34000 && cut.Length < 39000, "Export trimmed application MP3");
             Click(window,"Pause");
             Check(shell.Audio.Paused && shell.Audio.Pc == null,"Pause discards replay");
             window.Close();
