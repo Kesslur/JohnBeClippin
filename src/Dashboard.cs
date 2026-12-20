@@ -59,7 +59,7 @@ namespace JohnBeClippin
                 b.Foreground = settings.Mode == i ? (i == 0 ? Brushes.White : Brushes.Black) : Color("Muted");
             }
             Find<Grid>("MicOptions").Visibility = Box("MicMeter").Visibility = Show(settings.Mode > 0);
-            Btn("Talk").Visibility = Show(settings.Mode == 2);
+            Find<Grid>("TalkOptions").Visibility = Show(settings.Mode == 2);
             var dev = devices.FirstOrDefault(d => d.Id == (settings.Device ?? defaultInput));
             Label("Input").Text = settings.Device == null ? (dev == null ? "Windows default" : "Default  ·  " + dev.Name) :
                 (dev == null ? "Selected microphone unavailable" : dev.Name);
@@ -123,8 +123,12 @@ namespace JohnBeClippin
                 }
                 if (error == null && Audio.EndpointOnly)
                     error = "Using the default playback device. All-output capture requires Windows 11.";
-                if (Audio.Mic != null && Audio.Mic.Ready && settings.Mode == 2)
-                    Btn("Talk").Foreground = Audio.Mic.Speaking ? Color("Mint") : Color("Ink");
+            }
+            if (settings.Mode == 2)
+            {
+                int active = Audio.Mic != null && Audio.Mic.Ready && Audio.Mic.Speaking ? heldSlots : 0;
+                Btn("Talk").Foreground = (active & 1) != 0 ? Color("Mint") : Color("Ink");
+                Btn("DiscordTalk").Foreground = (active & 2) != 0 ? Color("Mint") : Color("Ink");
             }
             Label("Issue").Visibility = Show(error != null);
             Label("Issue").Text = error ?? "";

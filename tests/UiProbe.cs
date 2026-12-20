@@ -35,10 +35,10 @@ internal static class UiProbe
     static void Snap(Window window, string file)
     {
         var ui = (FrameworkElement)window.Content;
-        ui.Measure(new Size(676,772));
-        ui.Arrange(new Rect(0,0,676,772));
+        ui.Measure(new Size(676,820));
+        ui.Arrange(new Rect(0,0,676,820));
         ui.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(676,772,96,96,PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(676,820,96,96,PixelFormats.Pbgra32);
         bitmap.Render(ui);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -60,6 +60,8 @@ internal static class UiProbe
             var window = shell.Window;
             Snap(window,"empty");
             Check(config.StartWithWindows,"Startup enabled by default");
+            Check(config.Hotkey == 0x24 && ((Button)window.FindName("Hotkey")).Content.ToString() == "Home",
+                "New users save with Home");
             Click(window,"Preferences");
             ((TextBlock)window.FindName("SavePath")).Text = @"Music\JohnBeClippin";
             Snap(window,"settings");
@@ -85,11 +87,43 @@ internal static class UiProbe
             Click(window,"Hold");
             Check(config.Mode == 2,"Select PTT");
             Click(window,"Talk");
-            shell.Assign(5);
+            shell.Assign(5, true);
+            Check(!shell.TalkHeld(k => k == 5) && !shell.TalkHeld(k => false) && shell.TalkHeld(k => k == 5),
+                "Assignment is silent until the next press");
             Check(config.TalkKey == 5,"Bind side mouse button");
             var persisted = Settings.Load(folder,folder);
             Check(persisted.Hotkey == 0x77 && persisted.Mode == 2 && persisted.TalkKey == 5,
                 "Remember microphone and hotkeys");
+            Check(!shell.TalkHeld(k => false), "Gate closed at rest");
+            shell.SetDetectedDiscord(6);
+            Check(shell.TalkHeld(k => k == 6) && shell.TalkHeld(k => k == 5), "Either assigned button opens the mic");
+            Check(shell.TalkHeld(k => true) && shell.TalkHeld(k => k == 5) && !shell.TalkHeld(k => false),
+                "Keep capturing until both buttons are released");
+            shell.SetDetectedDiscord(config.Hotkey);
+            Check(!shell.TalkHeld(k => k == config.Hotkey) && shell.TalkHeld(k => k == 5),
+                "Conflicting Discord shortcut stays inactive without breaking the game");
+            shell.SetDetectedDiscord(0x56);
+            Click(window,"Hotkey");
+            shell.Assign(0x56);
+            Check(config.Hotkey == 0x77 && !shell.TalkHeld(k => true), "Reject saving with Discord key and mute during binding");
+            shell.Assign(0x24);
+            Click(window,"DiscordTalk");
+            shell.Assign(0x24);
+            Check(config.DiscordAuto, "Reject Discord key equal to save hotkey");
+            shell.Assign(512 | 4);
+            shell.SetDetectedDiscord(6);
+            persisted = Settings.Load(folder,folder);
+            Check(!persisted.DiscordAuto && persisted.DiscordKey == (512 | 4) && persisted.TalkKey == 5 &&
+                  !shell.TalkHeld(k => k == 6) && shell.TalkHeld(k => k == (512 | 4)), "Manual override wins and persists");
+            Click(window,"ClearGame");
+            Check(!shell.TalkHeld(k => k == 5) && shell.TalkHeld(k => k == (512 | 4)), "Clear just the game slot");
+            Click(window,"ClearDiscord");
+            Check(!shell.TalkHeld(k => true), "Both slots cleared");
+            Click(window,"DiscordAuto");
+            shell.SetDetectedDiscord(5);
+            Check(shell.TalkHeld(k => k == 5) && Settings.Load(folder,folder).DiscordAuto, "Resume following Discord");
+            shell.SetDetectedDiscord(0);
+            Check(!shell.TalkHeld(k => true), "Lost auto binding cannot leave a stale key");
             Click(window,"Open");
             Check(config.Mode == 1,"Select open microphone");
             Click(window,"Off");
@@ -101,6 +135,7 @@ internal static class UiProbe
             Click(window,"Hold");
             Click(window,"Talk");
             shell.Assign(0x56);
+            shell.SetDetectedDiscord(5);
             var speech = new short[44100 * 24];
             var game = new short[speech.Length];
             var voice = new short[speech.Length];
@@ -180,6 +215,7 @@ internal static class UiProbe
             Check(cut.Length > 34000 && cut.Length < 39000, "Export trimmed application MP3");
             Click(window,"Pause");
             Check(shell.Audio.Paused && shell.Audio.Pc == null,"Pause discards replay");
+            Check(!shell.TalkHeld(k => k == 5), "Pause clears the last imported Discord shortcut");
             Check(Settings.Load(folder,folder).Paused,"Pause persists");
             ((TextBox)window.FindName("Seconds")).Text = "43";
             window.Close();

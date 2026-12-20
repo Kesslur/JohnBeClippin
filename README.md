@@ -6,12 +6,14 @@ A portable audio replay recorder for Windows 11 x64. Save the last 1–120 secon
 
 ## Record your first clip
 
-1. Save **JohnBeClippin.exe** in the folder where you want to keep it, then run it. Look for the green **Buffering** status. The first launch enables background startup at sign-in for your Windows account. To opt out, open the gear and turn off **Start with Windows**.
+1. Run **JohnBeClippin.exe**. On first launch choose **Browse…** or keep the suggested Music folder, then click **Use this folder**. Recording and background startup begin after you confirm. Look for the green **Buffering** status. To opt out of automatic startup, open the gear and turn off **Start with Windows**.
 2. Leave **Split by app** on to keep separate tracks. The **−** and **+** buttons and the up and down arrows in **Clip length** change it by five seconds. You can also type any whole number from 1 to 120.
-3. Press **F8** to save the previous 15 seconds with the defaults. To change the shortcut, click **Save hotkey** and press a key or combination. Esc cancels. Windows reserves F12 and some other shortcuts.
+3. Press **Home** to save the previous 15 seconds with the defaults. To change the shortcut, click **Save hotkey** and press a key or combination. Esc cancels. Windows reserves F12 and some other shortcuts.
 4. Open **Clips folder** or click the folder icon on a recent clip. Each timestamped folder has short MP3s for the audible sources and full-length WAVs in **Tracks**.
 5. For a different moment, choose **Trim & export**. Click a track name or waveform to select it. Drag the highlight to move it or drag either edge to trim. All waveforms share one time range, so switching tracks keeps your cut. **Preview** and **Export** use the selected track. Export creates a new MP3 and selects it in Explorer.
 6. In [Discord](https://discord.com/blog/how-to-use-the-discord-soundboard-add-more-sounds), open **Server Settings → Soundboard → Upload Sound** and select your MP3. Your account needs permission in that server.
+
+![First launch showing the proposed folder and Browse button](docs/first-run.png)
 
 The recorder and editor below show generated test audio. The mic starts off on a fresh install.
 
@@ -35,13 +37,19 @@ At Windows sign-in the app runs in the notification area without opening its win
 
 The settings gear controls startup and your clips folder. Changes save immediately. The recorder also remembers your duration, shortcuts, app separation, microphone mode and device. **Pause** stays in effect after you restart, until you choose **Resume**.
 
-When upgrading from JohnClipper, close the previous app first so it releases the save hotkey. The new version reads the previous preferences on first launch and keeps your existing clips folder. A fresh install uses **Music → JohnBeClippin**. Your original clips and settings stay in place.
+When upgrading from JohnClipper, close the previous app first so it releases the save hotkey. The new version reads the previous preferences on first launch and keeps your existing clips folder. Existing users keep their save key and clips folder. Your previous push-to-talk key moves to **In-game**. A new install suggests **Music → JohnBeClippin**. Canceling setup exits without recording and asks again on your next launch.
 
 ![Startup and folder preferences](docs/settings.png)
 
-## Controls and files
+## Microphone and push to talk
 
-- **Off** releases the microphone. **Open mic** includes the selected input. **Push to talk** keeps the input device open but only adds samples captured while your hotkey is held. The default is **V**. Click **Hold V** to change it to another key, combination, middle mouse button or side button. The modes and device are remembered between launches.
+**Off** releases the microphone. **Open mic** includes the selected input continuously. **Push to talk** keeps the device open and includes mic audio while either shortcut is held. Both shortcuts control the same microphone track. Holding both at once records the audio once. The recorder never sends keystrokes to Discord or your game.
+
+- **Discord** defaults to **Auto**. When push to talk is active, JohnBeClippin follows the default shortcut saved by the Discord Phoenix desktop client in **Voice & Video**. Give it a few seconds after changing the key. Discord’s Mouse 3 and Mouse 4 correspond to Windows Mouse 4 (Back) and Mouse 5 (Forward).
+- **In-game** is optional. Click it and press your game's talk key. Change either slot with a key, key combination, middle click or side button. Press **Esc** to cancel or click **×** to clear a slot. Setting or clearing Discord manually turns off **Auto**. Click **Auto** to follow Discord again.
+- Auto reads the local voice preference in `%APPDATA%\discord\phoenix\roaming_prefs.json` while recording in push-to-talk mode. It never modifies Discord. Other clients, voice-activity mode, unsupported combinations or format changes can leave the Discord slot unassigned. Use **Set key** in that case. Pick a different save hotkey if one overlaps a talk key.
+
+## Controls and files
 - Select **Windows default** to follow the default input, or choose a specific mic. Changing microphone mode or device clears the pending mic track. Turning off **Split by app** clears the pending isolated tracks. The PC mix remains available.
 - Minimize to keep listening in the notification area. Click the tray icon to restore the window or right-click it for quick actions. **Pause** and **Exit** discard unsaved audio. The close button exits.
 - Settings live in `%LOCALAPPDATA%\JohnBeClippin\Settings.xml`. The app has no network or upload feature. It never captures video.
@@ -69,6 +77,6 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** exercises replay timing, silence, mic gating with generated samples, stereo mixing, MP3 frames, settings migration, UI rendering, synchronized trimming and file handling. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
+**-Test** exercises replay timing, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, synchronized trimming and file handling. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
 **-Stress** uses synthetic audio and temporary files for buffer resizing, concurrent saves, rapid editor changes, unreadable tracks and simulated clip deletion. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

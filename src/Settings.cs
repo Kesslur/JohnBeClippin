@@ -135,8 +135,38 @@ namespace JohnBeClippin
         // An empty slot never polls the keyboard or opens the microphone gate.
         public static bool Held(int combo)
         {
-            return combo != 0 && Down(combo & 255) && ((combo & 256) == 0 || Down(0x12)) &&
-                ((combo & 512) == 0 || Down(0x11)) && ((combo & 1024) == 0 || Down(0x10));
+            return combo != 0 && Down(combo & 255) && ((combo & 256) == 0 || Down(ModifierKey(combo, 18))) &&
+                ((combo & 512) == 0 || Down(ModifierKey(combo, 17))) &&
+                ((combo & 1024) == 0 || Down(ModifierKey(combo, 16)));
+        }
+
+        // Discord can name a particular side of a modifier in a chord.
+        // The six bits above the normal shortcut map to VK_LSHIFT through VK_RMENU.
+        internal static int SideFlag(int vk) { return vk >= 160 && vk <= 165 ? 1 << (11 + vk - 160) : 0; }
+
+        internal static int ModifierKey(int combo, int generic)
+        {
+            int left = 160 + (generic - 16) * 2;
+            return (combo & SideFlag(left)) != 0 ? left :
+                (combo & SideFlag(left + 1)) != 0 ? left + 1 : generic;
+        }
+
+        public static bool Conflicts(int save, int talk)
+        {
+            if (talk == 0) return false;
+            int key = talk & 255;
+            if (IsModifier(key))
+            {
+                int generic = key < 160 ? key : 16 + (key - 160) / 2;
+                return (save & (1024 >> (generic - 16))) != 0;
+            }
+            // Saving with Ctrl+V would also open a mic bound to plain V.
+            return key == (save & 255) && (save & talk & 1792) == (talk & 1792);
+        }
+
+        public static bool IsModifier(int vk)
+        {
+            return (vk >= 16 && vk <= 18) || (vk >= 160 && vk <= 165);
         }
 
         public static bool Valid(int combo, bool talk)
@@ -144,8 +174,8 @@ namespace JohnBeClippin
             if (combo <= 0 || combo > 2047) return false;
             int key = combo & 255;
             if (talk && key >= 4 && key <= 6) return true;
-            if (key < 8 || key == 27 || key == 91 || key == 92 || key == 93 || key == 255 ||
-                (key >= 16 && key <= 18) || (key >= 160 && key <= 165)) return false;
+            if (IsModifier(key)) return talk && combo == key;
+            if (key < 8 || key == 27 || key == 91 || key == 92 || key == 93 || key == 255) return false;
             if (!talk && key == 123) return false; // F12 is reserved by Windows.
             return KeyInterop.KeyFromVirtualKey(key) != Key.None;
         }
@@ -159,10 +189,12 @@ namespace JohnBeClippin
         public static string Label(int combo)
         {
             int key = combo & 255;
-            string name = key == 4 ? "Middle mouse" : key == 5 ? "Mouse 4" : key == 6 ? "Mouse 5" :
+            string name = key == 16 ? "Shift" : key == 17 ? "Ctrl" : key == 18 ? "Alt" :
+                key == 164 ? "Left Alt" : key == 165 ? "Right Alt" : key == 4 ? "Middle mouse" : key == 5 ? "Mouse 4" : key == 6 ? "Mouse 5" :
                 key >= 48 && key <= 57 ? ((char)key).ToString() : KeyInterop.KeyFromVirtualKey(key).ToString();
-            return ((combo & 512) != 0 ? "Ctrl + " : "") + ((combo & 256) != 0 ? "Alt + " : "") +
-                ((combo & 1024) != 0 ? "Shift + " : "") + name;
+            return ((combo & 512) != 0 ? Label(ModifierKey(combo,17)) + " + " : "") +
+                ((combo & 256) != 0 ? Label(ModifierKey(combo,18)) + " + " : "") +
+                ((combo & 1024) != 0 ? Label(ModifierKey(combo,16)) + " + " : "") + name;
         }
     }
 }

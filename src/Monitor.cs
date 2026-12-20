@@ -10,7 +10,7 @@ namespace JohnBeClippin
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly Thread thread;
         volatile bool quitting;
-        volatile int options;
+        volatile int options, revision;
         int newSession;
         readonly Dispatcher dispatcher;
         readonly Action<State> changed;
@@ -20,6 +20,7 @@ namespace JohnBeClippin
             public string Output, Input, Error;
             public List<AudioDevice> Devices;
             public List<AudioApp> Apps;
+            public int? DiscordKey;
         }
 
         public Discovery(Dispatcher dispatcher, Action<State> changed)
@@ -31,10 +32,12 @@ namespace JohnBeClippin
             thread.Start();
         }
 
-        public void Update(Recorder recorder)
+        public void Update(Recorder recorder, bool discordAuto = false)
         {
             options = recorder.Paused ? 0 : (1 | (recorder.Separate ? 2 : 0) |
-                (recorder.MicMode == 0 ? 0 : 4) | (recorder.EndpointOnly ? 8 : 0));
+                (recorder.MicMode == 0 ? 0 : 4) | (recorder.EndpointOnly ? 8 : 0) |
+                (discordAuto && recorder.MicMode == 2 ? 16 : 0));
+            revision++;
             wake.Set();
         }
 
@@ -49,11 +52,12 @@ namespace JohnBeClippin
         {
             SessionWatcher watcher = null;
             var known = new HashSet<int>();
+            DiscordShortcut discord = null;
             try
             {
                 while (!quitting)
                 {
-                    int flags = options;
+                    int version = revision, flags = options;
                     bool opening = Interlocked.Exchange(ref newSession, 0) != 0;
                     State state = new State();
                     if ((flags & 2) == 0 && watcher != null)
@@ -64,6 +68,16 @@ namespace JohnBeClippin
                     }
                     if (flags != 0)
                     {
+                        if ((flags & 16) != 0)
+                        {
+                            try
+                            {
+                                if (discord == null) discord = new DiscordShortcut(
+                                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+                                state.DiscordKey = discord.Read();
+                            }
+                            catch (Exception) { state.DiscordKey = 0; }
+                        }
                         try
                         {
                             if ((flags & 4) != 0)
@@ -94,7 +108,7 @@ namespace JohnBeClippin
                         }
                         catch (Exception e) { state.Error = e.Message; }
                         if (!quitting && !dispatcher.HasShutdownStarted)
-                            dispatcher.BeginInvoke(new Action(delegate { if (!quitting && flags == options) changed(state); }));
+                            dispatcher.BeginInvoke(new Action(delegate { if (!quitting && flags == options && revision == version) changed(state); }));
                     }
                     // Session creation wakes immediately. Periodic reconciliation
                     // handles expired sessions, endpoint changes and reconnection.

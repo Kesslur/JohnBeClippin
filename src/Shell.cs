@@ -32,7 +32,7 @@ namespace JohnBeClippin
         string defaultInput, hotkeyError, settingsError;
         int work;
         bool closing, quitAfterWrite, bound;
-        volatile int binding, talkKey;
+        volatile int binding;
         IntPtr handle;
         Forms.NotifyIcon tray;
         Forms.ToolStripItem trayPause, traySave;
@@ -59,9 +59,8 @@ namespace JohnBeClippin
             var icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             Window.Icon = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,
                 System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
-            talkKey = settings.TalkKey;
             Audio = new Recorder(settings.Seconds) { Separate = settings.Separate, MicMode = settings.Mode,
-                MicId = settings.Device, IsHeld = () => binding == 0 && Shortcuts.Held(talkKey) };
+                MicId = settings.Device, IsHeld = TalkHeld };
             Box("Wave").Child = live;
             Box("PcMeter").Child = pc;
             Box("MicMeter").Child = mic;
@@ -74,7 +73,7 @@ namespace JohnBeClippin
                 CreateTray(icon);
                 monitor = new Discovery(Window.Dispatcher, Discover);
                 if (!settings.Paused) Audio.Resume();
-                monitor.Update(Audio);
+                monitor.Update(Audio, settings.DiscordAuto);
                 Sync();
                 if (hotkeyError != null || settingsError != null) Toast(hotkeyError ?? settingsError);
             };
@@ -86,6 +85,7 @@ namespace JohnBeClippin
             };
             Window.Deactivated += delegate { CancelBinding(); };
             Window.PreviewKeyDown += KeyPressed;
+            Window.PreviewKeyUp += KeyReleased;
             Window.PreviewMouseDown += MousePressed;
             Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) Hide(); };
             Window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
@@ -128,6 +128,10 @@ namespace JohnBeClippin
             On("Location", ChooseFolder);
             On("Hotkey", () => BeginBinding(1));
             On("Talk", () => BeginBinding(2));
+            On("DiscordTalk", () => BeginBinding(3));
+            On("DiscordAuto", ToggleDiscordAuto);
+            On("ClearDiscord", () => ClearTalk(true));
+            On("ClearGame", () => ClearTalk(false));
             On("Device", SelectDevice);
             On("Off", () => SetMic(0, settings.Device));
             On("Open", () => SetMic(1, settings.Device));
@@ -212,7 +216,7 @@ namespace JohnBeClippin
         {
             try { settings.Save(); settingsError = null; }
             catch (Exception e) { settingsError = "Could not store your settings. " + e.Message; }
-            if (monitor != null) monitor.Update(Audio);
+            if (monitor != null) monitor.Update(Audio, settings.DiscordAuto);
             Sync();
         }
 
@@ -280,7 +284,12 @@ namespace JohnBeClippin
         void Toggle()
         {
             if (Audio.Paused) { if (!offline) Audio.Resume(); }
-            else Audio.Pause();
+            else
+            {
+                Audio.Pause();
+                // Resume with a fresh read in case Discord changed while paused.
+                detectedDiscord = null;
+            }
             Audio.DiscoveryError = null;
             settings.Paused = Audio.Paused;
             Changed();
@@ -288,6 +297,7 @@ namespace JohnBeClippin
 
         void SetMic(int mode, string id)
         {
+            if (settings.Mode != mode) detectedDiscord = null;
             settings.Mode = mode;
             settings.Device = id;
             Audio.SetMic(mode, id);
@@ -340,13 +350,15 @@ namespace JohnBeClippin
 
         void Discover(Discovery.State state)
         {
+            if (state.DiscordKey.HasValue && settings.DiscordAuto && settings.Mode == 2)
+                SetDetectedDiscord(state.DiscordKey.Value);
             bool inputChanged = defaultInput != state.Input;
             defaultInput = state.Input;
             if (state.Devices != null) devices = state.Devices;
             bool fallback = Audio.EndpointOnly;
             Audio.DiscoveryError = state.Error;
             Audio.Refresh(state.Apps, state.Output, inputChanged);
-            if (!fallback && Audio.EndpointOnly) monitor.Update(Audio);
+            if (!fallback && Audio.EndpointOnly) monitor.Update(Audio, settings.DiscordAuto);
             if (Window.IsVisible) Sync();
         }
 
@@ -371,6 +383,7 @@ namespace JohnBeClippin
         {
             if (binding == which) { CancelBinding(); return; }
             if (bound) { Shortcuts.UnregisterHotKey(handle, ActionId); bound = false; }
+            pendingModifier = 0;
             binding = which;
             KeyLabels();
         }
@@ -398,9 +411,29 @@ namespace JohnBeClippin
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (key == Key.Escape) { CancelBinding(); return; }
             int vk = KeyInterop.VirtualKeyFromKey(key);
-            if (vk == 0 || vk >= 160 && vk <= 165) return;
-            if ((Keyboard.Modifiers & ModifierKeys.Windows) != 0) { Toast("Choose a shortcut without the Windows key."); return; }
-            Assign(Shortcuts.WithModifiers(vk));
+            if (vk == 0 || e.IsRepeat) return;
+            if ((Keyboard.Modifiers & ModifierKeys.Windows) != 0)
+            { pendingModifier = 0; Toast("Choose a shortcut without the Windows key."); return; }
+            if (Shortcuts.IsModifier(vk))
+            {
+                if (binding != 1) pendingModifier = pendingModifier == 0 ? vk : -1;
+                return;
+            }
+            pendingModifier = 0;
+            Assign(Shortcuts.WithModifiers(vk), true);
+        }
+
+        void KeyReleased(object sender, KeyEventArgs e)
+        {
+            if (binding < 2 || pendingModifier <= 0) return;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (KeyInterop.VirtualKeyFromKey(key) == pendingModifier)
+            {
+                e.Handled = true;
+                int combo = pendingModifier;
+                pendingModifier = 0;
+                Assign(combo);
+            }
         }
 
         void MousePressed(object sender, MouseButtonEventArgs e)
@@ -408,14 +441,16 @@ namespace JohnBeClippin
             if (binding == 0) return;
             int mouse = e.ChangedButton == MouseButton.Middle ? 4 : e.ChangedButton == MouseButton.XButton1 ? 5 :
                 e.ChangedButton == MouseButton.XButton2 ? 6 : 0;
-            if (binding == 2 && mouse != 0) { e.Handled = true; Assign(Shortcuts.WithModifiers(mouse)); }
+            if (binding >= 2 && mouse != 0) { e.Handled = true; pendingModifier = 0; Assign(Shortcuts.WithModifiers(mouse), true); }
             else CancelBinding();
         }
 
-        internal void Assign(int combo)
+        internal void Assign(int combo, bool keyDown = false)
         {
-            if (!Shortcuts.Valid(combo, binding == 2)) { Toast("Choose another key. Esc cancels."); return; }
-            if (combo == (binding == 1 ? settings.TalkKey : settings.Hotkey))
+            if (binding == 0) return;
+            if (!Shortcuts.Valid(combo, binding != 1)) { Toast("Choose another key. Esc cancels."); return; }
+            if (binding == 1 ? (Shortcuts.Conflicts(combo, settings.TalkKey) || Shortcuts.Conflicts(combo, DiscordKey))
+                             : Shortcuts.Conflicts(settings.Hotkey, combo))
             { Toast("Choose different keys for saving and talking."); return; }
             if (binding == 1)
             {
@@ -425,7 +460,15 @@ namespace JohnBeClippin
             }
             else
             {
-                settings.TalkKey = talkKey = combo;
+                Volatile.Write(ref waitForRelease, keyDown ? combo & 255 : 0);
+                if (binding == 2) settings.TalkKey = combo;
+                else
+                {
+                    settings.DiscordAuto = false;
+                    settings.DiscordKey = combo;
+                    detectedDiscord = null;
+                }
+                UpdateTalkKeys();
                 Bind(settings.Hotkey);
             }
             binding = 0;
@@ -435,8 +478,7 @@ namespace JohnBeClippin
         void KeyLabels()
         {
             Btn("Hotkey").Content = binding == 1 ? "Press keys…" : Shortcuts.Label(settings.Hotkey);
-            Btn("Talk").Content = binding == 2 ? "Press key or mouse…" : "Hold " + Shortcuts.Label(settings.TalkKey);
-            Btn("Talk").FontSize = Btn("Talk").Content.ToString().Length > 17 ? 12 : 14;
+            UpdateTalkKeys();
             Btn("Hotkey").FontSize = Btn("Hotkey").Content.ToString().Length > 16 ? 12 : 14;
         }
 

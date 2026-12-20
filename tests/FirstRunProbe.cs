@@ -65,7 +65,18 @@ internal static class FirstRunProbe
             catch (IOException) { failed = true; }
             Check(failed && settings.NeedsFolder && settings.Folder == proposed, "Settings failure rolls back the choice.");
             settings.StoragePath = storage;
-            FirstRun.SaveFolder(settings, selected);
+            // Exercise the modal result and handoff to the real main window.
+            // Keep both test windows invisible and never start audio or startup registration.
+            var setup = FirstRun.CreateWindow(settings);
+            setup.Opacity = 0;
+            setup.ShowInTaskbar = setup.ShowActivated = false;
+            var panel = (StackPanel)((ScrollViewer)setup.FindName("Scroll")).Content;
+            ((TextBlock)panel.FindName("Destination")).Text = selected;
+            setup.ContentRendered += delegate {
+                ((Button)panel.FindName("Accept")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (setup.IsVisible) setup.Close();
+            };
+            Check(setup.ShowDialog() == true, "Accept returns a successful modal result.");
             var next = Settings.Load(root, music);
             Check(!settings.NeedsFolder && !next.NeedsFolder && next.Folder == selected,
                   "The confirmed folder survives restart without a new prompt.");
@@ -73,7 +84,14 @@ internal static class FirstRunProbe
             FirstRun.SaveFolder(next, proposed);
             Check(Directory.Exists(proposed) && Settings.Load(root, music).Folder == proposed,
                   "The suggested folder can be created and selected later.");
-            app.Shutdown();
+            var shell = new Shell(next, true);
+            app.MainWindow = shell.Window;
+            app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            shell.Window.Opacity = 0;
+            shell.Window.ShowInTaskbar = shell.Window.ShowActivated = false;
+            bool ready = false;
+            shell.Window.ContentRendered += delegate { ready = true; shell.Window.Close(); };
+            Check(app.Run(shell.Window) == 0 && ready, "The recorder can open after setup closes.");
             Console.WriteLine("First launch, folder validation, cancellation, rollback and persistence passed.");
             return 0;
         }
