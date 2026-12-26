@@ -148,6 +148,8 @@ internal static class DesktopProbe
             var application = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             var config = new Settings { SaveSound="Off", Hotkey=0x87 | 512 | 1024, Seconds=2, Folder=folder, Separate=false };
             var s = new Shell(config,false);
+            int checks = 0;
+            s.CheckRelease = delegate { Interlocked.Increment(ref checks); return null; };
             var w = s.Window;
             w.ShowActivated=false;
             w.ShowInTaskbar=false;
@@ -159,6 +161,8 @@ internal static class DesktopProbe
             Check(!Shortcuts.Register(handle,93,config.Hotkey),"Hotkey reserved");
             Pump(() => s.Audio.Pc.Ready || s.Audio.Pc.Error != null);
             Check(s.Audio.Pc.Ready && s.Audio.Mic==null,"PC started with mic off");
+            Pump(() => Volatile.Read(ref checks) == 1);
+            Check(!w.IsVisible,"Startup update check keeps tray launch hidden");
             s.Restore();
             Check(w.IsVisible,"Open a background instance");
             SizeWindow(s,handle);
@@ -182,6 +186,7 @@ internal static class DesktopProbe
             Check(Clips.Audible(Clips.ReadWave(clip.Tracks[0])),"Hidden hotkey exported WAV and MP3");
             s.Restore();
             Check(w.IsVisible,"Restore");
+            Check(Volatile.Read(ref checks)==1,"Tray restores do not repeat the startup check");
             w.Close();
             RememberSize(folder);
             application.Shutdown();

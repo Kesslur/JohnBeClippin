@@ -253,7 +253,7 @@
   </Window.Resources>
   <Border BorderBrush="#2B2E3D" BorderThickness="1" Background="#101117">
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid x:Name="Header" Background="Transparent" Margin="10,0">
         <!-- Equal side columns keep the name centered independently of the version and buttons. -->
         <Grid.ColumnDefinitions>
@@ -276,7 +276,24 @@
           <Button x:Name="Exit" Style="{StaticResource Quiet}" Width="38" FontSize="12" FontFamily="Segoe MDL2 Assets" Content="&#xE8BB;" ToolTip="Exit JohnBeClippin" AutomationProperties.Name="Exit"/>
         </StackPanel>
       </Grid>
-      <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Border x:Name="UpdatePrompt" Grid.Row="1" Visibility="Collapsed" MaxWidth="900" Margin="22,0,22,12"
+              Padding="15,12" Background="#242038" BorderBrush="#504470" BorderThickness="1" CornerRadius="12">
+        <DockPanel>
+          <Button x:Name="InstallUpdate" DockPanel.Dock="Right" Content="Update &amp; restart"
+                  Style="{StaticResource Primary}" Height="36" FontSize="14" VerticalAlignment="Center"/>
+          <Button x:Name="UpdateLater" DockPanel.Dock="Right" Content="Later" Margin="8,0,9,0"
+                  Style="{StaticResource Quiet}" VerticalAlignment="Center" ToolTip="Ask again at the next launch"/>
+          <TextBlock Text="&#xE896;" Style="{StaticResource Symbol}" Foreground="{StaticResource Accent}"
+                     FontSize="20" Margin="0,0,13,0"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Text="Restarting clears your unsaved replay." Style="{StaticResource Small}"
+                       Margin="0,3,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+      <ScrollViewer Grid.Row="2" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="22,0,22,20">
           <StackPanel x:Name="Home" MaxWidth="900">
             <Border Style="{StaticResource Panel}" BorderBrush="#373452" Padding="19,12,19,18">
@@ -440,7 +457,7 @@
           <StackPanel x:Name="Editor" Visibility="Collapsed"/>
         </Grid>
       </ScrollViewer>
-      <Grid x:Name="Options" Grid.Row="1" Background="#B60B0C11" Visibility="Collapsed">
+      <Grid x:Name="Options" Grid.Row="2" Background="#B60B0C11" Visibility="Collapsed">
         <Border x:Name="OptionsBackground" Background="Transparent"/>
         <Border Style="{StaticResource Panel}" VerticalAlignment="Top" HorizontalAlignment="Right"
                 Width="480" Padding="22,18" Margin="0,0,22,10" BorderBrush="#38394B">
@@ -516,6 +533,22 @@
                             Foreground="{StaticResource Accent}" VerticalAlignment="Center"
                             ToolTip="Check GitHub for a new version. Installing restarts the app and clears unsaved replay audio."/>
                   </Grid>
+                  <Grid Margin="0,10,0,0">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Check for updates at startup" FontWeight="SemiBold"/>
+                      <TextBlock Text="Ask before downloading." Style="{StaticResource Small}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <Button x:Name="AutoUpdates" HorizontalAlignment="Right" Style="{StaticResource Quiet}"
+                            AutomationProperties.Name="Check for updates at startup"
+                            ToolTip="Ask before downloading and installing a new version">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="AutoUpdateState" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Border x:Name="AutoUpdateSwitch" Width="34" Height="19" CornerRadius="10">
+                          <Ellipse x:Name="AutoUpdateKnob" Width="13" Height="13" Fill="#1C1433" Margin="3"/>
+                        </Border>
+                      </StackPanel>
+                    </Button>
+                  </Grid>
                   <Border Height="1" Background="{StaticResource Rule}" Margin="0,13"/>
                   <TextBlock x:Name="OptionsStatus" TextWrapping="Wrap" Style="{StaticResource Small}"/>
                 </StackPanel>
@@ -524,10 +557,10 @@
           </DockPanel>
         </Border>
       </Grid>
-      <Border x:Name="Notice" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="598" Margin="10,0,10,18" Background="#373447" BorderBrush="#615B7C" BorderThickness="1" CornerRadius="10" Padding="15,10">
+      <Border x:Name="Notice" Grid.Row="2" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="598" Margin="10,0,10,18" Background="#373447" BorderBrush="#615B7C" BorderThickness="1" CornerRadius="10" Padding="15,10">
         <TextBlock x:Name="Message" TextWrapping="Wrap" FontWeight="SemiBold"/>
       </Border>
-      <Grid x:Name="DeletePanel" Grid.RowSpan="2" Visibility="Collapsed" Background="#B6090A10" KeyboardNavigation.TabNavigation="Cycle">
+      <Grid x:Name="DeletePanel" Grid.RowSpan="3" Visibility="Collapsed" Background="#B6090A10" KeyboardNavigation.TabNavigation="Cycle">
         <Border x:Name="DeleteBackdrop" Background="Transparent"/>
         <Border Style="{StaticResource Panel}" Width="422" VerticalAlignment="Center" HorizontalAlignment="Center"
                 BorderBrush="#414359" Padding="23,21">

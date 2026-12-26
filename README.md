@@ -110,7 +110,15 @@ The entire clip folder goes to the Windows Recycle Bin, including any trimmed ex
 
 ## Check for updates
 
-In **Settings**, click **Check for updates**. Save any replay you want to keep first. If a newer stable [GitHub release](https://github.com/Kesslur/JohnBeClippin/releases/latest) is available, the app downloads it, verifies the expected file, size, SHA-256 and version, then replaces the executable and restarts. You can cancel during the check or download. When editing a clip, you’ll be asked before the restart discards your current edit.
+By default, JohnBeClippin checks GitHub once at launch for a newer stable version. It stays quiet if you’re up to date or offline. At sign-in the app stays in the tray and sends a Windows notification if an update is available. Click the notification or open the app to review the offer.
+
+- **Update & restart** downloads the version shown, verifies it and installs it. Save your replay first.
+- **Later** dismisses the offer until your next launch. You can keep recording without interruption.
+- Turn off **Settings → Check for updates at startup** to prevent automatic checks.
+
+[Example startup prompt with a simulated update](docs/update.png)
+
+For a manual update, save your replay and select **Settings → Check for updates**. If a newer stable [GitHub release](https://github.com/Kesslur/JohnBeClippin/releases/latest) is available, the app downloads it, verifies the expected file, size, SHA-256 and version, then replaces the executable and restarts. You can cancel during the check or download. When editing a clip, you’ll be asked before the restart discards your current edit.
 
 Saved clips and preferences stay in place. Restarting clears the unsaved replay buffer. A versioned backup of the previous executable stays in the same folder. Use a writable folder. If the new process cannot start, the app tries to restore the previous version.
 
@@ -148,7 +156,7 @@ Use the switches beside **Discord** and **In-game** to enable either shortcut al
 
 - Select **Windows default** to follow the default input, or choose a specific mic. An automatic Windows input change keeps your buffered mic audio. Manually changing the microphone mode or device clears the pending mic track. Turning off **Split by app** clears the pending isolated tracks. The PC mix remains available.
 - Minimize to keep listening in the notification area. Click the tray icon to restore the window or right-click it for quick actions. **Pause** and **Exit** discard unsaved audio. The close button exits.
-- Settings live in `%LOCALAPPDATA%\JohnBeClippin\Settings.xml`. The app contacts GitHub only when you request an update check. It never uploads audio, clip names or settings, and never captures video.
+- Settings live in `%LOCALAPPDATA%\JohnBeClippin\Settings.xml`. The app requests public release information from GitHub at startup unless you disable startup checks. You can also check manually. Downloads start only when you choose to update or run the manual check. It never uploads audio, clip names or settings, and never captures video.
 - **PC audio** includes audio playing across Windows outputs. **Full mix** adds your microphone when both have sound. The PC mix is not summed with the app tracks. **App - …** and **Microphone** are the individual sources. Silent tracks are omitted. A save during startup includes only the audio available so far.
 - WAV originals are 44.1 kHz stereo 16-bit PCM. Each automatic MP3 takes up to 4.9 seconds near the last sound in its track. This leaves space for MP3 padding under [Discord’s five-second and 512 KB limits](https://discord.com/blog/how-to-use-the-discord-soundboard-add-more-sounds). If automatic trimming misses what you wanted, the editor uses the full WAV.
 - Audio stays in a rolling RAM buffer until you save. A continuously audible track uses about 2.7 MiB of sample storage at the default length, including a second of space for late packets. At five minutes, allow about 51 MiB of RAM per continuously active track and 50.5 MiB of disk space per full WAV. Saving processes the app tracks one at a time. Silent sections do not need new audio pages. Longer buffers and more active apps increase memory use. Encoding runs on save.
@@ -174,7 +182,7 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
-**-Test** exercises update checks offline, including invalid releases, cancellation, damaged downloads and a restart between two disposable test executables. Run **.\build\ReleaseProbe.exe --live** after testing to download and verify the latest public build without installing it.
+**-Test** exercises update checks offline, including startup prompts, dismissal, consent, preference persistence, late responses, invalid releases, cancellation, damaged downloads and a restart between two disposable test executables. Run **.\build\ReleaseProbe.exe --live** after testing to download and verify the latest public build without installing it.
 
 **-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, slider positions and keyboard steps, dropdown selection, waveform detail and playhead alignment across window sizes, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 

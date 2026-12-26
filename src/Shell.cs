@@ -91,6 +91,7 @@ namespace JohnBeClippin
             Window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
             {
                 if (installing) { e.Cancel = true; return; }
+                DismissOffer();
                 CancelUpdate();
                 CommitLength();
                 if (work > 0)
@@ -121,7 +122,7 @@ namespace JohnBeClippin
             On("Minimize", Hide);
             On("Pause", Toggle);
             On("Save", Save);
-            SetupUpdates();
+            SetupUpdates(updated);
             SetupSounds();
             SetupOpenClip();
             On("Folder", () => Browse(settings.Folder));

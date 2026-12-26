@@ -11,15 +11,101 @@ namespace JohnBeClippin
     {
         const string UpdateHint = "Installs from GitHub and restarts. Save your replay first.";
         CancellationTokenSource updateRequest;
-        bool installing;
+        CancellationTokenSource startupRequest;
+        GitHubUpdate offeredUpdate;
+        bool installing, startupChecked;
         internal Func<Version,CancellationToken,GitHubUpdate> CheckRelease;
+        internal Func<GitHubUpdate,CancellationToken,byte[]> DownloadUpdate;
 
-        void SetupUpdates()
+        void SetupUpdates(bool updated)
         {
-            if (!offline) CheckRelease = GitHubUpdate.Latest;
+            if (!offline)
+            {
+                CheckRelease = GitHubUpdate.Latest;
+                DownloadUpdate = (release, token) => release.Download(token);
+                if (!updated) Window.SourceInitialized += delegate
+                {
+                    Window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                        new Action(async () => await CheckAtStartup()));
+                };
+            }
             Label("UpdateVersion").Text = "JohnBeClippin v" + UpdateInstaller.Current.ToString(3);
-            On("CheckUpdates",CheckForUpdates);
+            On("CheckUpdates",() => CheckForUpdates(null));
+            On("UpdateLater",DismissOffer);
+            On("InstallUpdate",AcceptOffer);
+            On("AutoUpdates",delegate
+            {
+                settings.CheckAtStartup = !settings.CheckAtStartup;
+                if (!settings.CheckAtStartup) DismissOffer();
+                SyncUpdateSwitch();
+                Changed();
+            });
+            SyncUpdateSwitch();
             UpdateStatus(UpdateHint);
+        }
+
+        void SyncUpdateSwitch()
+        {
+            bool on = settings.CheckAtStartup;
+            Label("AutoUpdateState").Text = on ? "On" : "Off";
+            Box("AutoUpdateSwitch").Background = on ? Color("Accent") : Color("Muted");
+            Find<FrameworkElement>("AutoUpdateKnob").HorizontalAlignment =
+                on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        }
+
+        // Both normal and tray-only starts create the HWND. Only query metadata
+        // once, off the dispatcher, after the recorder and hotkey are ready.
+        internal async Task CheckAtStartup()
+        {
+            if (startupChecked || !settings.CheckAtStartup || CheckRelease == null ||
+                updateRequest != null || closing || quitAfterWrite) return;
+            startupChecked = true;
+            using (var stop = startupRequest = new CancellationTokenSource(20000))
+            {
+                try
+                {
+                    var release = await Task.Run(() => CheckRelease(UpdateInstaller.Current,stop.Token));
+                    if (release == null || stop.IsCancellationRequested || closing || quitAfterWrite ||
+                        !settings.CheckAtStartup || updateRequest != null) return;
+                    offeredUpdate = release;
+                    string title = "JohnBeClippin v" + release.Version + " is available";
+                    Label("UpdateTitle").Text = title;
+                    Box("UpdatePrompt").Visibility = Visibility.Visible;
+                    if (!Window.IsVisible && tray != null)
+                        tray.ShowBalloonTip(8000,title,"Open JohnBeClippin to review the update.",
+                            System.Windows.Forms.ToolTipIcon.Info);
+                }
+                catch (Exception e)
+                {
+                    // Offline sign-in and an unreachable feed should be silent.
+                    // The manual check in Settings still reports errors.
+                    CloseResponse(e);
+                }
+                finally { startupRequest = null; }
+            }
+        }
+
+        static void CloseResponse(Exception error)
+        {
+            var network = error as WebException;
+            if (network != null && network.Response != null) network.Response.Close();
+        }
+
+        void DismissOffer()
+        {
+            if (startupRequest != null) startupRequest.Cancel();
+            offeredUpdate = null;
+            Box("UpdatePrompt").Visibility = Visibility.Collapsed;
+        }
+
+        void AcceptOffer()
+        {
+            var release = offeredUpdate;
+            if (release == null || updateRequest != null || closing || quitAfterWrite) return;
+            Options(true);
+            LicenseView(false);
+            Btn("CheckUpdates").BringIntoView();
+            CheckForUpdates(release);
         }
 
         void UpdateStatus(string message, string color = "Muted")
@@ -33,11 +119,13 @@ namespace JohnBeClippin
             if (updateRequest != null && !installing) updateRequest.Cancel();
         }
 
-        async void CheckForUpdates()
+        async void CheckForUpdates(GitHubUpdate offered)
         {
             if (updateRequest != null) { CancelUpdate(); return; }
             if (closing || quitAfterWrite || CheckRelease == null) return;
 
+            startupChecked = true;
+            DismissOffer();
             var button = Btn("CheckUpdates");
             var stop = updateRequest = new CancellationTokenSource();
             button.Content = "Cancel";
@@ -47,7 +135,7 @@ namespace JohnBeClippin
                 using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
                 {
                     deadline.CancelAfter(45000);
-                    var release = await Task.Run(() => CheckRelease(UpdateInstaller.Current,deadline.Token));
+                    var release = offered ?? await Task.Run(() => CheckRelease(UpdateInstaller.Current,deadline.Token));
                     deadline.Token.ThrowIfCancellationRequested();
                     if (release == null)
                     {
@@ -55,7 +143,8 @@ namespace JohnBeClippin
                         return;
                     }
                     UpdateStatus("Downloading v" + release.Version + "…");
-                    var bytes = await Task.Run(() => release.Download(deadline.Token));
+                    if (DownloadUpdate == null) return;
+                    var bytes = await Task.Run(() => DownloadUpdate(release,deadline.Token));
                     deadline.Token.ThrowIfCancellationRequested();
                     if (offline) return;
                     if (editing != null && MessageBox.Show(Window,
@@ -84,8 +173,7 @@ namespace JohnBeClippin
             }
             catch (Exception e)
             {
-                var network = e as WebException;
-                if (network != null && network.Response != null) network.Response.Close();
+                CloseResponse(e);
                 if (closing) return;
                 if (stop.IsCancellationRequested) UpdateStatus("Update canceled.");
                 else if (e is InvalidDataException || e is BadImageFormatException)

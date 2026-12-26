@@ -20,6 +20,7 @@ namespace JohnBeClippin
         public int Mode;
         public bool Separate = true;
         public bool StartWithWindows = true;
+        public bool CheckAtStartup = true;
         public bool Paused;
         public int WindowWidth, WindowHeight;
         public bool WindowMaximized;
@@ -88,6 +89,7 @@ namespace JohnBeClippin
                 if (Shortcuts.Valid(discord,true) && discord != s.Hotkey) s.DiscordKey = discord;
                 s.Separate = Flag(root,"Separate",true);
                 s.StartWithWindows = Flag(root,"StartWithWindows",true);
+                s.CheckAtStartup = Flag(root,"CheckAtStartup",true);
                 s.Paused = Flag(root,"Paused",false);
                 s.WindowWidth = Number(root,"WindowWidth",0);
                 s.WindowHeight = Number(root,"WindowHeight",0);
