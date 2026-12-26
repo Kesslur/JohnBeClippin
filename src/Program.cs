@@ -9,7 +9,7 @@ using System.Windows.Interop;
 [assembly: AssemblyDescription("Audio replay and Discord Soundboard clips")]
 [assembly: AssemblyCompany("Kesslur")]
 [assembly: AssemblyCopyright("Copyright © 2026 Kesslur. Licensed under GPLv3.")]
-[assembly: AssemblyVersion("1.8.2.0")]
+[assembly: AssemblyVersion("1.8.3.0")]
 
 namespace JohnBeClippin
 {
@@ -18,6 +18,8 @@ namespace JohnBeClippin
         [STAThread]
         public static int Main(string[] args)
         {
+            bool updated = args.Length > 0 && args[0] == "--after-update";
+            if (updated && !UpdateInstaller.WaitForPrevious(args)) return 1;
             bool signIn = Array.IndexOf(args, "--background") >= 0;
             bool tray = signIn || Array.IndexOf(args,"--tray") >= 0;
             bool first;
@@ -42,7 +44,7 @@ namespace JohnBeClippin
                         catch (Exception e) { options.Warning = "Could not configure startup. " + e.Message; }
                     }
                     if (!signIn) Brand.RefreshShellIcon();
-                    var shell = new Shell(options, false);
+                    var shell = new Shell(options, false, updated);
                     app.MainWindow = shell.Window;
                     app.ShutdownMode = ShutdownMode.OnMainWindowClose;
                     var hook = ThreadPool.RegisterWaitForSingleObject(show, delegate {

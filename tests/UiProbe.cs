@@ -348,6 +348,38 @@ internal static class UiProbe
             Click(window,"Preferences");
             ((TextBlock)window.FindName("SavePath")).Text = @"Music\JohnBeClippin";
             Snap(window,"settings");
+            var checkUpdates = (Button)window.FindName("CheckUpdates");
+            var updateStatus = (TextBlock)window.FindName("UpdateStatus");
+            Check(((TextBlock)window.FindName("UpdateVersion")).Text.EndsWith(version.Text) &&
+                checkUpdates.ActualWidth >= 140,"Current client version and update action in Settings");
+            Func<bool> updateIdle = () => (string)checkUpdates.Content == "Check for updates";
+            shell.CheckRelease = (current,cancel) => {
+                Check(current == typeof(Shell).Assembly.GetName().Version,"Check the installed version");
+                return null;
+            };
+            Click(window,"CheckUpdates");
+            Until(updateIdle,"Update check finished");
+            Check(updateStatus.Text.Contains("up to date"),"Show no newer release");
+            shell.CheckRelease = delegate { throw new System.Net.WebException("offline"); };
+            Click(window,"CheckUpdates");
+            Until(updateIdle,"Network error releases the button");
+            Check(updateStatus.Text.Contains("GitHub") && window.IsEnabled,"Offline check allows retry");
+            shell.CheckRelease = (current,cancel) => {
+                if (!cancel.WaitHandle.WaitOne(3000)) throw new Exception("Missing cancellation");
+                cancel.ThrowIfCancellationRequested();
+                return null;
+            };
+            Click(window,"CheckUpdates");
+            Check((string)checkUpdates.Content == "Cancel","The check is cancelable");
+            Click(window,"CheckUpdates");
+            Until(updateIdle,"Cancel a running update check");
+            Check(updateStatus.Text.Contains("canceled"),"Cancellation is visible");
+            Click(window,"CheckUpdates");
+            Click(window,"Done");
+            Until(updateIdle,"Closing Settings cancels a pending check");
+            Check(updateStatus.Text.Contains("canceled"),"No restart after closing settings");
+            Click(window,"Preferences");
+            shell.CheckRelease = null;
             Click(window,"License");
             var license = (TextBox)window.FindName("LicenseText");
             Check(license.Visibility == Visibility.Visible && license.Text.Contains("END OF TERMS AND CONDITIONS")

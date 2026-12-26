@@ -148,9 +148,34 @@ namespace JohnBeClippin
             }
         }
 
+        const int RecentLimit = 40;
+
         internal Clip[] Recent()
         {
-            return From(folders.Length-1,-1).Take(40).ToArray();
+            return From(folders.Length-1,-1).Take(RecentLimit).ToArray();
+        }
+
+        // The recent scan already checked everything down to its last valid
+        // recording. Older folders only need a matching WAV, not a full Clip.
+        internal int OlderFolders(Clip[] recent)
+        {
+            return recent.Length < RecentLimit ? 0 :
+                Array.BinarySearch(folders,recent[recent.Length-1].Folder,StringComparer.OrdinalIgnoreCase);
+        }
+
+        internal int CountOlder(int before, Func<bool> stale)
+        {
+            int count = 0;
+            for (int i = 0; i < before && !stale(); ++i)
+            {
+                try
+                {
+                    if (Directory.EnumerateFiles(Path.Combine(folders[i],"Tracks"),"*.wav").Any()) ++count;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return count;
         }
 
         internal Clip Adjacent(Clip clip, bool older)

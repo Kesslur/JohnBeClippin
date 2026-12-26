@@ -48,7 +48,7 @@ namespace JohnBeClippin
         static Visibility Show(bool value) { return value ? Visibility.Visible : Visibility.Collapsed; }
         void On(string name, Action run) { Btn(name).Click += delegate { run(); }; }
 
-        public Shell(Settings options, bool testMode)
+        public Shell(Settings options, bool testMode, bool updated = false)
         {
             settings = options;
             settingsError = options.Warning;
@@ -76,6 +76,7 @@ namespace JohnBeClippin
                 monitor.Update(Audio, settings.DiscordAuto && settings.DiscordEnabled);
                 Sync();
                 if (hotkeyError != null || settingsError != null) Toast(hotkeyError ?? settingsError);
+                else if (updated) Toast("Updated to JohnBeClippin v" + UpdateInstaller.Current.ToString(3));
             };
             Window.IsVisibleChanged += delegate
             {
@@ -89,6 +90,8 @@ namespace JohnBeClippin
             Window.PreviewMouseDown += MousePressed;
             Window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
             {
+                if (installing) { e.Cancel = true; return; }
+                CancelUpdate();
                 CommitLength();
                 if (work > 0)
                 {
@@ -118,6 +121,7 @@ namespace JohnBeClippin
             On("Minimize", Hide);
             On("Pause", Toggle);
             On("Save", Save);
+            SetupUpdates();
             SetupSounds();
             SetupOpenClip();
             On("Folder", () => Browse(settings.Folder));
@@ -186,7 +190,8 @@ namespace JohnBeClippin
 
         void Hide()
         {
-            if (tray == null) return;
+            if (tray == null || installing) return;
+            CancelUpdate();
             DismissDelete();
             CommitLength();
             Window.Hide();
@@ -243,12 +248,13 @@ namespace JohnBeClippin
 
         void Options(bool open)
         {
-            if (!open) LicenseView(false);
+            if (!open) { CancelUpdate(); LicenseView(false); }
             Find<Grid>("Options").Visibility = Show(open);
             Find<ScrollViewer>("Scroll").IsEnabled = !open;
             if (open)
             {
                 Box("Notice").Visibility = Visibility.Collapsed;
+                if (updateRequest == null) UpdateStatus(UpdateHint);
                 Btn("Startup").Focus();
             }
             else Btn("Preferences").Focus();
@@ -534,7 +540,7 @@ namespace JohnBeClippin
 
         internal async void Save()
         {
-            if (quitAfterWrite || closing) return;
+            if (quitAfterWrite || closing || installing) return;
             CommitLength();
             if (work >= 2) { Toast("Two file operations are already in progress."); return; }
             var take = Audio.Mark();

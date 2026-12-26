@@ -162,6 +162,39 @@ namespace JohnBeClippin
             foreach (var entry in meters) entry.Value.Meter(entry.Key, now);
         }
 
+        volatile int countRevision;
+
+        void CountSavedClips(ClipLibrary index, Clip[] recent)
+        {
+            int revision = ++countRevision;
+            int shown = recent.Length;
+            int older = index == null ? 0 : index.OlderFolders(recent);
+            var badge = Label("RecentClipCount");
+            if (older <= 0)
+            {
+                badge.Text = shown.ToString();
+                badge.ToolTip = "Total saved clips in this folder";
+                return;
+            }
+
+            // A save, delete or folder change can supersede a slow disk scan.
+            badge.Text = "…";
+            badge.ToolTip = "Counting saved clips…";
+            Func<bool> stale = () => revision != countRevision || closing;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                int total = shown + index.CountOlder(older,stale);
+                if (stale()) return;
+                badge.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (stale()) return;
+                    badge.Text = total.ToString();
+                    badge.ToolTip = total > shown ? String.Format("Showing the newest {0} of {1} saved clips",shown,total) :
+                        "Total saved clips in this folder";
+                }));
+            });
+        }
+
         void Reload()
         {
             var library = Panel("Library");
@@ -174,7 +207,7 @@ namespace JohnBeClippin
                 entries = index.Recent();
             }
             catch (Exception e) { Toast(e.Message); entries = new Clip[0]; }
-            Label("RecentClipCount").Text = entries.Length.ToString();
+            CountSavedClips(index,entries);
             if (previousClip != null) UpdateNavigation(index);
             if (entries.Length == 0)
             {

@@ -41,7 +41,7 @@ Wider waveforms reveal more detail and extra time labels. **Fine trim** expands 
 
 ## Listen to a clip
 
-The number beside **Recent clips** counts the recordings in the list, up to 40. A recording with multiple tracks and exports counts once.
+The number beside **Recent clips** counts every saved recording in your current clips folder. Only the newest 40 appear in the list. Hover over the number to see how many are shown. A recording with multiple tracks and exports counts once.
 
 The play button beside a recent clip plays the full recording and shows progress below its name. Open **Trim & export** to listen to individual tracks.
 
@@ -108,6 +108,14 @@ Opening the confirmation stops playback. **Cancel** or **Esc** keeps your select
 
 The entire clip folder goes to the Windows Recycle Bin, including any trimmed exports stored there. Copies elsewhere are unaffected. To recover a clip, restore its folder from the Recycle Bin, then minimize and reopen JohnBeClippin from the tray. If the folder contains unexpected files, changes during confirmation, or cannot be recycled, the app stops the operation.
 
+## Check for updates
+
+In **Settings**, click **Check for updates**. Save any replay you want to keep first. If a newer stable [GitHub release](https://github.com/Kesslur/JohnBeClippin/releases/latest) is available, the app downloads it, verifies the expected file, size, SHA-256 and version, then replaces the executable and restarts. You can cancel during the check or download. When editing a clip, you’ll be asked before the restart discards your current edit.
+
+Saved clips and preferences stay in place. Restarting clears the unsaved replay buffer. A versioned backup of the previous executable stays in the same folder. Use a writable folder. If the new process cannot start, the app tries to restore the previous version.
+
+Versions before v1.8.3 need one manual update. Exit the app and replace your copy with the [latest executable](https://github.com/Kesslur/JohnBeClippin/releases/latest/download/JohnBeClippin.exe).
+
 ## Startup and upgrades
 
 The executable lists **Kesslur** as its company for Startup apps. This is file metadata. The portable release is unsigned, so Windows may still show an [unrecognized app warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). To check a download, compare its SHA-256 with the hash in the release notes.
@@ -118,7 +126,7 @@ The settings gear controls startup and your clips folder. Changes save immediate
 
 When upgrading from JohnClipper, close the previous app first so it releases the save hotkey. The new version reads the previous preferences on first launch and keeps your existing clips folder. Existing users keep their save key and clips folder. Your previous push-to-talk key moves to **In-game**. A new install suggests **Music → JohnBeClippin**. Canceling setup exits without recording and asks again on your next launch.
 
-![Startup, clips folder and save sound preferences](docs/settings.png)
+![Startup, clips folder, save sound and update settings](docs/settings.png)
 
 ## Microphone and push to talk
 
@@ -140,7 +148,7 @@ Use the switches beside **Discord** and **In-game** to enable either shortcut al
 
 - Select **Windows default** to follow the default input, or choose a specific mic. An automatic Windows input change keeps your buffered mic audio. Manually changing the microphone mode or device clears the pending mic track. Turning off **Split by app** clears the pending isolated tracks. The PC mix remains available.
 - Minimize to keep listening in the notification area. Click the tray icon to restore the window or right-click it for quick actions. **Pause** and **Exit** discard unsaved audio. The close button exits.
-- Settings live in `%LOCALAPPDATA%\JohnBeClippin\Settings.xml`. The app has no network or upload feature. It never captures video.
+- Settings live in `%LOCALAPPDATA%\JohnBeClippin\Settings.xml`. The app contacts GitHub only when you request an update check. It never uploads audio, clip names or settings, and never captures video.
 - **PC audio** includes audio playing across Windows outputs. **Full mix** adds your microphone when both have sound. The PC mix is not summed with the app tracks. **App - …** and **Microphone** are the individual sources. Silent tracks are omitted. A save during startup includes only the audio available so far.
 - WAV originals are 44.1 kHz stereo 16-bit PCM. Each automatic MP3 takes up to 4.9 seconds near the last sound in its track. This leaves space for MP3 padding under [Discord’s five-second and 512 KB limits](https://discord.com/blog/how-to-use-the-discord-soundboard-add-more-sounds). If automatic trimming misses what you wanted, the editor uses the full WAV.
 - Audio stays in a rolling RAM buffer until you save. A continuously audible track uses about 2.7 MiB of sample storage at the default length, including a second of space for late packets. At five minutes, allow about 51 MiB of RAM per continuously active track and 50.5 MiB of disk space per full WAV. Saving processes the app tracks one at a time. Silent sections do not need new audio pages. Longer buffers and more active apps increase memory use. Encoding runs on save.
@@ -166,8 +174,10 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 .\build.ps1 -Hardware
 ```
 
+**-Test** exercises update checks offline, including invalid releases, cancellation, damaged downloads and a restart between two disposable test executables. Run **.\build\ReleaseProbe.exe --live** after testing to download and verify the latest public build without installing it.
+
 **-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, slider positions and keyboard steps, dropdown selection, waveform detail and playhead alignment across window sizes, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 
 **-PlaybackTest** checks resizing on all edges and corners, maximize and restore, saved dimensions, tray startup and hotkey delivery with a hidden test window, then sends silent samples to the current Windows output to check position reporting, cancellation and playback boundaries. **-Test** checks that full playback and preview supply the exact expected samples and synchronize the editor playheads.
 
-**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, navigation across 42 clips and automatic selection after deletion, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, independent stereo track balances, 16 boosted tracks at once, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.
+**-Stress** uses synthetic audio and temporary files for five-minute recording, playback and end trimming, buffer resizing, concurrent saves, rapid editor changes, total counts beyond 40 visible clips, navigation across 42 clips and automatic selection after deletion, waveform dragging with 2 and 12 tracks, unreadable tracks and simulated clip deletion. It also checks all 49 volume levels, independent stereo track balances, 16 boosted tracks at once, live gain changes, irregular playback reads, delayed and duplicate packets, randomized push-to-talk holds and slow exports while switching clips. **-RecycleTest** separately sends one tiny generated folder to the real Windows Recycle Bin. It needs an interactive desktop and a drive that supports recycling. It never empties the bin.

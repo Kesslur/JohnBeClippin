@@ -51,6 +51,13 @@ internal static class LibraryStress
             .Where(b=> AutomationProperties.GetAutomationId(b) == "DeleteClip").ToArray();
     }
 
+    static void CheckCount(int expected,string reason)
+    {
+        var count = (TextBlock)window.FindName("RecentClipCount");
+        Until(() => count.Text != "…","Saved clip count timed out");
+        Check(count.Text == expected.ToString(),reason);
+    }
+
     static bool Open { get { return ((Grid)window.FindName("DeletePanel")).Visibility == Visibility.Visible; } }
     static void Wait() { Until(() => !Open,"Delete UI timed out"); }
 
@@ -148,8 +155,10 @@ internal static class LibraryStress
         string root = Directory.CreateDirectory(Path.Combine(temp,"Navigation")).FullName;
         string bin = Directory.CreateDirectory(Path.Combine(temp,"NavigationBin")).FullName;
         var clips = Enumerable.Range(100,42).Select(i=>Make(root,i,4410)).ToArray();
-        // This incomplete folder sorts between clips 0 and 1.
+        // Incomplete folders on either side of the visible list must not count.
         Directory.CreateDirectory(clips[0]+" (2)");
+        Directory.CreateDirectory(Path.Combine(clips[1]+" (2)","Tracks"));
+        Directory.CreateDirectory(clips[41]+" (2)");
         var shell = new Shell(new Settings { Folder=root },true);
         shell.Recycle = path => { throw new IOException("Simulated unavailable bin"); };
         window = shell.Window;
@@ -162,6 +171,7 @@ internal static class LibraryStress
 
         shell.OpenClip(clips[41]);
         Check(Trash().Length==40 && !button("Previous").IsEnabled,"Newest recording has no previous clip");
+        CheckCount(42,"Ignore incomplete folders among both recent and older recordings");
         var stale = button("Next");
         // Queue switches faster than the decoder can complete, even beyond Recent clips.
         for (int i=40; i>=0; i--)
@@ -199,6 +209,7 @@ internal static class LibraryStress
             ((Slider)editor.FindName("TrackGain0")).Value==0,"Delete opens the next older clip with fresh controls");
         Click(button("Delete")); Click("ConfirmDelete"); Wait();
         loaded(2);
+        CheckCount(41,"Editor deletion updates the total after a simultaneous save");
         Check(!Directory.Exists(clips[0]) && !button("Next").IsEnabled,
             "Deleting oldest falls back to the nearest surviving newer clip");
         for (int i=3; i<clips.Length; i++)
@@ -221,7 +232,8 @@ internal static class LibraryStress
         string other = Directory.CreateDirectory(Path.Combine(temp,"Other user data")).FullName;
         string neighbor = Make(other,1);
         string[] clips = Enumerable.Range(0,50).Select(i=>Make(root,i)).ToArray();
-        var shell = new Shell(new Settings { Folder = root },true);
+        var settings = new Settings { Folder=root };
+        var shell = new Shell(settings,true);
         window = shell.Window;
         int moves = 0;
         Action<string> recycle = path =>
@@ -239,8 +251,24 @@ internal static class LibraryStress
         Reject(() => original.Execute(other,recycle));
         Check(original.Tracks == 2 && original.Mp3s == 3,"Count WAV, MP3 and trimmed MP3");
         Check(Trash().Length == 40,"Initial list cap");
-        var count = (TextBlock)window.FindName("RecentClipCount");
-        Check(count != null && count.Text == "40","Badge counts the 40 visible recordings once each");
+        CheckCount(50,"Badge counts all recordings once each, including older clips");
+
+        // A stale row after a folder change forces a refresh. The archive
+        // count from the earlier folder must never overwrite the new total.
+        settings.Folder = other;
+        Click(Trash()[0]);
+        CheckCount(1,"Folder change starts a new count");
+        settings.Folder = root;
+        Click(Trash()[0]);
+        settings.Folder = other;
+        Click(Trash()[0]);
+        bool drained = false;
+        window.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(delegate { drained = true; }));
+        Until(() => drained,"Flush pending count callbacks");
+        CheckCount(1,"Ignore pending totals from the previous folder");
+        settings.Folder = root;
+        Click(Trash()[0]);
+        CheckCount(50,"Return to the original collection");
 
         for (int i=0; i<150; i++)
         {
@@ -248,7 +276,7 @@ internal static class LibraryStress
             Check(Open,"Open confirmation");
             Click("CancelDelete");
             Check(!Open && moves == 0,"Cancelling is harmless");
-            Check(count.Text == "40","Cancel preserves the recent clip count");
+            CheckCount(50,"Cancel preserves the saved clip count");
         }
 
         Click(Trash()[0]);
@@ -268,7 +296,7 @@ internal static class LibraryStress
         shell.Recycle = path => { throw new IOException("Simulated unavailable bin"); };
         Click(Trash()[0]); Click("ConfirmDelete"); Wait();
         Check(moves == 0 && Trash().Length == 40 && Directory.Exists(clips[49]),"Failed recycle keeps row");
-        Check(count.Text == "40","Failed deletion preserves the recent clip count");
+        CheckCount(50,"Failed deletion preserves the saved clip count");
         shell.Recycle = recycle;
 
         Click(Trash()[0]);
@@ -285,7 +313,7 @@ internal static class LibraryStress
             Click("ConfirmDelete");
             Wait();
             Check(moves == 49-i && !Directory.Exists(clips[i]),"Repeated click moves selected folder once");
-            Check(count.Text == Math.Min(40,i).ToString(),"Badge follows backfilled rows through the last deletion");
+            CheckCount(i,"Total falls on every delete while the list backfills, down to zero");
             Check(((StackPanel)window.FindName("Home")).Visibility==Visibility.Visible,
                 "Deleting from Recent clips stays on the list");
             string saved = Path.Combine(bin,Path.GetFileName(clips[i]));

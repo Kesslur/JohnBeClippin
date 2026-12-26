@@ -1,5 +1,6 @@
 /build/
 /JohnBeClippin.exe
+/JohnBeClippin.exe.v*.bak*
 *.pdb
 *.mp3
 *.wav
