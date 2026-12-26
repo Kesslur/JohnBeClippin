@@ -5,6 +5,8 @@ using System.Net;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace JohnBeClippin
@@ -23,6 +25,7 @@ namespace JohnBeClippin
             [DataMember(Name="draft",IsRequired=true)] public bool Draft { get; set; }
             [DataMember(Name="prerelease",IsRequired=true)] public bool Preview { get; set; }
             [DataMember(Name="tag_name")] public string Tag { get; set; }
+            [DataMember(Name="body")] public string Body { get; set; }
             [DataMember(Name="assets")] public Asset[] Assets { get; set; }
         }
 
@@ -38,8 +41,46 @@ namespace JohnBeClippin
 
         readonly Asset asset;
         internal readonly Version Version;
+        internal readonly string Notes;
+        internal string ReleasePage { get { return "https://github.com/" + Repository + "/releases/tag/v" + Version; } }
 
-        GitHubUpdate(Version version, Asset file) { Version = version; asset = file; }
+        GitHubUpdate(Version version, Asset file, string body)
+        {
+            Version = version;
+            asset = file;
+            Notes = FormatNotes(body);
+        }
+
+        // Treat release Markdown as text only. A divider separates the user-facing
+        // changes from packaging details and checksums on the full release page.
+        static string FormatNotes(string body)
+        {
+            const int limit = 4096;
+            var notes = new StringBuilder();
+            using (var reader = new StringReader(body ?? ""))
+            {
+                string line;
+                while (notes.Length <= limit && (line = reader.ReadLine()) != null)
+                {
+                    line = line.Trim();
+                    if (line == "---" && notes.Length > 0) break;
+                    if (line.Length == 0 || line == "---") continue;
+                    if (notes.Length > 0) notes.Append('\n');
+                    notes.Append(line,0,Math.Min(line.Length,limit + 1 - notes.Length));
+                }
+            }
+            if (notes.Length > limit)
+            {
+                notes.Length = char.IsHighSurrogate(notes[limit-1]) ? limit-1 : limit;
+                notes.Append("…");
+            }
+            string text = notes.ToString().Replace("`","").Replace("**","");
+            text = Regex.Replace(text,@"(?m)^#{1,6} +","");
+            text = Regex.Replace(text,@"(?m)^[-*+] +","•  ");
+            text = Regex.Replace(text,@"!?\[([^\]\n]{1,256})\]\([^\)\n]*\)","$1");
+            text = Regex.Replace(text,@"[\p{Cc}-[\n]]|[\u202a-\u202e\u2066-\u2069]"," ").Trim();
+            return text.Length > 0 ? text : "No release notes were provided for this version.";
+        }
 
         internal static GitHubUpdate Latest(Version current, CancellationToken cancel)
         {
@@ -70,7 +111,7 @@ namespace JohnBeClippin
                 files[0].Digest.Length != 71 || !files[0].Digest.StartsWith("sha256:",StringComparison.Ordinal) ||
                 !files[0].Digest.Skip(7).All(Uri.IsHexDigit))
                 throw new InvalidDataException("Missing or invalid Windows release file.");
-            return new GitHubUpdate(next,files[0]);
+            return new GitHubUpdate(next,files[0],release.Body);
         }
 
         internal byte[] Download(CancellationToken cancel)

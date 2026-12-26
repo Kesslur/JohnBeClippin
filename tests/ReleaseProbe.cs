@@ -54,16 +54,28 @@ internal static class ReleaseProbe
             Reject(() => Read(Feed.Replace("sha256:","sha1:")),"unexpected digest algorithm");
             Reject(() => Read(Feed.Replace("ba7816bf","zz7816bf")),"invalid hex digest");
 
+            var changes = Read(Feed.Insert(1,"\"body\":\"### Fixes\\r\\n- **Trim** [audio](https://example.org)\\n---\\nSHA-256\","));
+            if (changes.Notes != "Fixes\n•  Trim audio" ||
+                changes.ReleasePage != "https://github.com/Kesslur/JohnBeClippin/releases/tag/v1.10.0")
+                throw new InvalidOperationException("Use readable text and the official page for the offered release");
+            if (String.IsNullOrWhiteSpace(release.Notes) || Read(Feed.Insert(1,"\"body\":null,")).Notes != release.Notes ||
+                Read(Feed.Insert(1,"\"body\":\"  \\r\\n  \",")).Notes != release.Notes)
+                throw new InvalidOperationException("Missing or blank release notes must have a fallback");
+            var longText = new string('a',4095) + "\\ud83d\\udce2 more";
+            if (Read(Feed.Insert(1,"\"body\":\"" + longText + "\",")).Notes != new string('a',4095) + "…")
+                throw new InvalidOperationException("Truncate long notes without splitting a Unicode character");
+
             var bytes = Encoding.ASCII.GetBytes("abc");
             release.Verify(bytes);
             Reject(() => release.Verify(Encoding.ASCII.GetBytes("abd")),"altered bytes");
             Reject(() => Read(Feed.Replace("\"size\":3","\"size\":4")).Verify(bytes),"wrong declared size");
-            Console.WriteLine("Release versions, asset source, byte count and SHA-256 checks passed.");
+            Console.WriteLine("Release versions, notes, page URL, asset source, byte count and SHA-256 checks passed.");
             if (Array.IndexOf(args,"--live") >= 0)
             {
                 using (var stop = new System.Threading.CancellationTokenSource(35000))
                 {
                     var latest = GitHubUpdate.Latest(new Version(0,0,0),stop.Token);
+                    Console.WriteLine("Release notes for {0} ({1} characters)",latest.ReleasePage,latest.Notes.Length);
                     var data = latest.Download(stop.Token);
                     Console.WriteLine("Verified v{0} on GitHub, {1} bytes.",latest.Version,data.Length);
                 }

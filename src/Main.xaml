@@ -277,21 +277,37 @@
         </StackPanel>
       </Grid>
       <Border x:Name="UpdatePrompt" Grid.Row="1" Visibility="Collapsed" MaxWidth="900" Margin="22,0,22,12"
-              Padding="15,12" Background="#242038" BorderBrush="#504470" BorderThickness="1" CornerRadius="12">
-        <DockPanel>
-          <Button x:Name="InstallUpdate" DockPanel.Dock="Right" Content="Update &amp; restart"
-                  Style="{StaticResource Primary}" Height="36" FontSize="14" VerticalAlignment="Center"/>
-          <Button x:Name="UpdateLater" DockPanel.Dock="Right" Content="Later" Margin="8,0,9,0"
-                  Style="{StaticResource Quiet}" VerticalAlignment="Center" ToolTip="Ask again at the next launch"/>
-          <TextBlock Text="&#xE896;" Style="{StaticResource Symbol}" Foreground="{StaticResource Accent}"
-                     FontSize="20" Margin="0,0,13,0"/>
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"
+              Padding="17,10,17,14" Background="#242038" BorderBrush="#504470" BorderThickness="1" CornerRadius="12">
+        <StackPanel>
+          <DockPanel>
+            <Button x:Name="FullReleaseNotes" DockPanel.Dock="Right" Style="{StaticResource Quiet}"
+                    Padding="8,3" Margin="6,0,-7,0" FontSize="13" Foreground="{StaticResource Accent}"
+                    AutomationProperties.Name="Read the full release notes on GitHub" ToolTip="Open the release page in your browser">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Full notes on GitHub"/>
+                <TextBlock Style="{StaticResource Symbol}" Text="&#xE8A7;" FontSize="12" Margin="7,0,0,0"/>
+              </StackPanel>
+            </Button>
+            <TextBlock Text="&#xE896;" Style="{StaticResource Symbol}" Foreground="{StaticResource Accent}"/>
+            <TextBlock x:Name="UpdateTitle" Style="{StaticResource Heading}" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite"/>
+          </DockPanel>
+          <ScrollViewer x:Name="UpdateNotesScroll" Margin="0,6,0,13" MaxHeight="132"
+                        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                        Focusable="True" AutomationProperties.Name="Release notes">
+            <TextBlock x:Name="UpdateNotes" TextWrapping="Wrap" Margin="0,0,8,0"
+                       Foreground="#DFDDF4" LineHeight="22"/>
+          </ScrollViewer>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Text="Restarting clears your unsaved replay." Style="{StaticResource Small}"
-                       Margin="0,3,0,0" TextWrapping="Wrap"/>
-          </StackPanel>
-        </DockPanel>
+                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Button x:Name="UpdateLater" Grid.Column="1" Content="Later" Margin="8,0,9,0" Padding="14,4"
+                    Style="{StaticResource Quiet}" ToolTip="Skip this update for now"/>
+            <Button x:Name="InstallUpdate" Grid.Column="2" Content="Update &amp; restart"
+                    Style="{StaticResource Primary}" Height="36" FontSize="14"/>
+          </Grid>
+        </StackPanel>
       </Border>
       <ScrollViewer Grid.Row="2" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="22,0,22,20">
@@ -531,7 +547,7 @@
                     </StackPanel>
                     <Button x:Name="CheckUpdates" Content="Check for updates" Grid.Column="1" MinWidth="150"
                             Foreground="{StaticResource Accent}" VerticalAlignment="Center"
-                            ToolTip="Check GitHub for a new version. Installing restarts the app and clears unsaved replay audio."/>
+                            ToolTip="Check GitHub and review what’s new before you download."/>
                   </Grid>
                   <Grid Margin="0,10,0,0">
                     <StackPanel VerticalAlignment="Center">

@@ -1,15 +1,17 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace JohnBeClippin
 {
     internal sealed partial class Shell
     {
-        const string UpdateHint = "Installs from GitHub and restarts. Save your replay first.";
+        const string UpdateHint = "Review changes before installing.";
         CancellationTokenSource updateRequest;
         CancellationTokenSource startupRequest;
         GitHubUpdate offeredUpdate;
@@ -31,6 +33,7 @@ namespace JohnBeClippin
             }
             Label("UpdateVersion").Text = "JohnBeClippin v" + UpdateInstaller.Current.ToString(3);
             On("CheckUpdates",() => CheckForUpdates(null));
+            On("FullReleaseNotes",OpenReleasePage);
             On("UpdateLater",DismissOffer);
             On("InstallUpdate",AcceptOffer);
             On("AutoUpdates",delegate
@@ -67,13 +70,7 @@ namespace JohnBeClippin
                     var release = await Task.Run(() => CheckRelease(UpdateInstaller.Current,stop.Token));
                     if (release == null || stop.IsCancellationRequested || closing || quitAfterWrite ||
                         !settings.CheckAtStartup || updateRequest != null) return;
-                    offeredUpdate = release;
-                    string title = "JohnBeClippin v" + release.Version + " is available";
-                    Label("UpdateTitle").Text = title;
-                    Box("UpdatePrompt").Visibility = Visibility.Visible;
-                    if (!Window.IsVisible && tray != null)
-                        tray.ShowBalloonTip(8000,title,"Open JohnBeClippin to review the update.",
-                            System.Windows.Forms.ToolTipIcon.Info);
+                    ShowOffer(release);
                 }
                 catch (Exception e)
                 {
@@ -91,11 +88,35 @@ namespace JohnBeClippin
             if (network != null && network.Response != null) network.Response.Close();
         }
 
+        void ShowOffer(GitHubUpdate release)
+        {
+            offeredUpdate = release;
+            Label("UpdateTitle").Text = "What’s new in v" + release.Version;
+            Label("UpdateNotes").Text = release.Notes;
+            Box("UpdatePrompt").Visibility = Visibility.Visible;
+            Find<ScrollViewer>("UpdateNotesScroll").ScrollToTop();
+            UpdateStatus("Review v" + release.Version + " above.","Mint");
+            if (!Window.IsVisible && tray != null)
+                tray.ShowBalloonTip(8000,"JohnBeClippin v" + release.Version + " is available",
+                    "Open JohnBeClippin to see what’s new.",System.Windows.Forms.ToolTipIcon.Info);
+        }
+
+        void OpenReleasePage()
+        {
+            if (offeredUpdate == null || offline) return;
+            // Only open the known repository and validated version, never a link from the notes.
+            try { Process.Start(new ProcessStartInfo(offeredUpdate.ReleasePage) { UseShellExecute = true }); }
+            catch (Exception) { Toast("Couldn’t open the release page in your browser."); }
+        }
+
         void DismissOffer()
         {
             if (startupRequest != null) startupRequest.Cancel();
+            if (offeredUpdate == null) return;
             offeredUpdate = null;
             Box("UpdatePrompt").Visibility = Visibility.Collapsed;
+            Label("UpdateNotes").Text = "";
+            UpdateStatus(UpdateHint);
         }
 
         void AcceptOffer()
@@ -129,26 +150,27 @@ namespace JohnBeClippin
             var button = Btn("CheckUpdates");
             var stop = updateRequest = new CancellationTokenSource();
             button.Content = "Cancel";
-            UpdateStatus("Checking GitHub…");
+            UpdateStatus(offered == null ? "Checking GitHub…" : "Downloading v" + offered.Version + "…");
             try
             {
                 using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
                 {
                     deadline.CancelAfter(45000);
-                    var release = offered ?? await Task.Run(() => CheckRelease(UpdateInstaller.Current,deadline.Token));
-                    deadline.Token.ThrowIfCancellationRequested();
-                    if (release == null)
+                    if (offered == null)
                     {
-                        UpdateStatus("You’re up to date.","Mint");
+                        var available = await Task.Run(() => CheckRelease(UpdateInstaller.Current,deadline.Token));
+                        deadline.Token.ThrowIfCancellationRequested();
+                        if (available == null) UpdateStatus("You’re up to date.","Mint");
+                        else ShowOffer(available);
                         return;
                     }
-                    UpdateStatus("Downloading v" + release.Version + "…");
+
                     if (DownloadUpdate == null) return;
-                    var bytes = await Task.Run(() => DownloadUpdate(release,deadline.Token));
+                    var bytes = await Task.Run(() => DownloadUpdate(offered,deadline.Token));
                     deadline.Token.ThrowIfCancellationRequested();
                     if (offline) return;
                     if (editing != null && MessageBox.Show(Window,
-                        "Install v" + release.Version + " and restart? Your current edit and unsaved replay will be cleared.",
+                        "Install v" + offered.Version + " and restart? Your current edit and unsaved replay will be cleared.",
                         "JohnBeClippin update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)
                         != MessageBoxResult.Yes)
                     {
@@ -165,8 +187,8 @@ namespace JohnBeClippin
                     installing = true;
                     button.Content = "Installing…";
                     Window.IsEnabled = false;
-                    UpdateStatus("Restarting with v" + release.Version + "…");
-                    await Task.Run(() => UpdateInstaller.Install(release,bytes));
+                    UpdateStatus("Restarting with v" + offered.Version + "…");
+                    await Task.Run(() => UpdateInstaller.Install(offered,bytes));
                     installing = false;
                     Window.Close();
                 }

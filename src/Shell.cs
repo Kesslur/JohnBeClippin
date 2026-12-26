@@ -255,7 +255,7 @@ namespace JohnBeClippin
             if (open)
             {
                 Box("Notice").Visibility = Visibility.Collapsed;
-                if (updateRequest == null) UpdateStatus(UpdateHint);
+                if (updateRequest == null && offeredUpdate == null) UpdateStatus(UpdateHint);
                 Btn("Startup").Focus();
             }
             else Btn("Preferences").Focus();

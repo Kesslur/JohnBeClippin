@@ -18,6 +18,15 @@ internal static class StartupUpdateProbe
         "\"digest\":\"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"," +
         "\"browser_download_url\":\"https://github.com/Kesslur/JohnBeClippin/releases/download/v1.9.0/JohnBeClippin.exe\"}]}";
 
+    const string Notes = "- **Playback** resumes faster when you switch tracks.\\n" +
+        "- The editor remembers your zoom level when you reopen a clip.\\n" +
+        "- Fixed a delay when loading large clip libraries.";
+
+    static byte[] WithNotes(string notes)
+    {
+        return Encoding.UTF8.GetBytes(Feed.Insert(1,"\"body\":\"" + notes + "\","));
+    }
+
     static void Check(bool ok, string message)
     {
         if (!ok) throw new InvalidOperationException(message);
@@ -49,9 +58,63 @@ internal static class StartupUpdateProbe
         using (var f = File.Create(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,file+".png"))) encoder.Save(f);
     }
 
+    static async Task WaitForCheck(Window window)
+    {
+        var button = (Button)window.FindName("CheckUpdates");
+        for (int i = 0; i < 200 && (string)button.Content == "Cancel"; i++) await Task.Delay(10);
+        Check((string)button.Content == "Check for updates","Update action did not finish");
+    }
+
+    static async Task ManualReview(string root)
+    {
+        var shell = new Shell(new Settings { Folder = root, CheckAtStartup = false },true);
+        var window = shell.Window;
+        var notes = (TextBlock)window.FindName("UpdateNotes");
+        var body = new StringBuilder();
+        for (int i = 1; i <= 30; i++) body.Append("- Change " + i + " in the editor.\\n");
+        var longOffer = GitHubUpdate.Parse(WithNotes(body.ToString()),new Version(1,8,0));
+        var noNotes = GitHubUpdate.Parse(Encoding.UTF8.GetBytes(Feed),new Version(1,8,0));
+        int checks = 0, downloads = 0;
+        GitHubUpdate accepted = null;
+        shell.CheckRelease = delegate { return Interlocked.Increment(ref checks) == 1 ? longOffer : noNotes; };
+        shell.DownloadUpdate = (release,token) =>
+        {
+            accepted = release;
+            Interlocked.Increment(ref downloads);
+            throw new WebException("Simulated download error");
+        };
+
+        Click(window,"Preferences");
+        Click(window,"CheckUpdates");
+        await WaitForCheck(window);
+        Snap(window,"update-long",(int)window.MinWidth,(int)window.MinHeight);
+        var scroll = (ScrollViewer)window.FindName("UpdateNotesScroll");
+        Check(downloads == 0 && notes.Text.Contains("Change 1 ") && notes.Text.Contains("Change 30 ") &&
+              scroll.ViewportHeight > 0 && scroll.ScrollableHeight > 0,"Long notes must scroll before consent");
+        foreach (string name in new[] { "InstallUpdate","UpdateLater" })
+        {
+            var button = (Button)window.FindName(name);
+            var pos = button.TranslatePoint(new Point(),(UIElement)window.Content);
+            Check(button.IsEnabled && button.Visibility == Visibility.Visible && button.ActualWidth > 0 &&
+                button.ActualHeight > 0 && pos.X >= 0 && pos.Y >= 0 && pos.X + button.ActualWidth <= window.MinWidth &&
+                pos.Y + button.ActualHeight <= window.MinHeight,"Long notes hid " + name);
+        }
+        Click(window,"UpdateLater");
+        Silent(window);
+        Click(window,"CheckUpdates");
+        await WaitForCheck(window);
+        Check(checks == 2 && downloads == 0 && !String.IsNullOrWhiteSpace(notes.Text) &&
+              !notes.Text.Contains("Change 1 ") && ((Border)window.FindName("UpdatePrompt")).Visibility == Visibility.Visible,
+              "Missing notes should show a fresh fallback before download");
+        Click(window,"InstallUpdate");
+        await WaitForCheck(window);
+        Check(checks == 2 && downloads == 1 && accepted == noNotes,"Manual install must use the reviewed release");
+        window.Close();
+    }
+
     static async Task Probe(string root)
     {
-        var feed = Encoding.UTF8.GetBytes(Feed);
+        var feed = WithNotes(Notes);
         var newer = GitHubUpdate.Parse(feed,new Version(1,8,0));
         var options = new Settings { Folder = root, StoragePath = Path.Combine(root,"JohnBeClippin","Settings.xml") };
         Check(options.CheckAtStartup,"Startup checks must default to on");
@@ -67,6 +130,9 @@ internal static class StartupUpdateProbe
         Check(((TextBlock)window.FindName("UpdateTitle")).Text.Contains("v1.9.0") &&
               ((Button)window.FindName("InstallUpdate")).IsEnabled,"Missing version or disabled install action");
         Snap(window,"update");
+        var notes = (TextBlock)window.FindName("UpdateNotes");
+        Check(downloads == 0 && notes.ActualHeight > 0 && notes.Text.Contains("Playback") &&
+              notes.Text.Contains("zoom level") && !notes.Text.Contains("**"),"Readable release notes before consent");
         Click(window,"UpdateLater");
         Silent(window);
         await shell.CheckAtStartup();
@@ -102,12 +168,11 @@ internal static class StartupUpdateProbe
         Check(downloads == 0 && calls == 2,"A download began before accepting");
         Click(window,"InstallUpdate");
         Click(window,"InstallUpdate");
-        var check = (Button)window.FindName("CheckUpdates");
-        for (int i = 0; i < 200 && (string)check.Content == "Cancel"; i++) await Task.Delay(10);
+        await WaitForCheck(window);
         Check(downloads == 1 && calls == 2 && accepted == newer,"Must download only the offered release once");
         Check(((Grid)window.FindName("Options")).Visibility == Visibility.Visible &&
-              ((TextBlock)window.FindName("UpdateStatus")).Text.Contains("GitHub") && window.IsEnabled &&
-              (string)check.Content == "Check for updates","Download failure must allow manual retry");
+              ((TextBlock)window.FindName("UpdateStatus")).Text.Contains("GitHub") && window.IsEnabled,
+              "Download failure must allow manual retry");
         Silent(window);
         window.Close();
 
@@ -153,8 +218,7 @@ internal static class StartupUpdateProbe
         Check(cancelled,action + " did not cancel the running lookup");
         if (action == "CheckUpdates")
         {
-            var button = (Button)shell.Window.FindName("CheckUpdates");
-            for (int i = 0; i < 200 && (string)button.Content == "Cancel"; i++) await Task.Delay(10);
+            await WaitForCheck(shell.Window);
             Check(count == 2 && ((TextBlock)shell.Window.FindName("UpdateStatus")).Text.Contains("up to date"),
                 "Startup result interfered with the manual check");
         }
@@ -173,7 +237,8 @@ internal static class StartupUpdateProbe
             try
             {
                 await Probe(root);
-                Console.WriteLine("Startup prompt, consent, saved preference, silent checks and cancellation races passed.");
+                await ManualReview(root);
+                Console.WriteLine("Startup and manual notes, consent, saved preference, silent checks and cancellation races passed.");
                 app.Shutdown(0);
             }
             catch (Exception error) { Console.Error.WriteLine(error); app.Shutdown(1); }
