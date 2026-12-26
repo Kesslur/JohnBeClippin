@@ -41,6 +41,8 @@ Wider waveforms reveal more detail and extra time labels. **Fine trim** expands 
 
 ## Listen to a clip
 
+The number beside **Recent clips** counts the recordings in the list, up to 40. A recording with multiple tracks and exports counts once.
+
 The play button beside a recent clip plays the full recording and shows progress below its name. Open **Trim & export** to listen to individual tracks.
 
 - Click a checkbox or track name to include or mute it. **Solo** selects just that track. Changes leave the trim range in place. With no tracks checked, playback and export are disabled.

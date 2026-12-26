@@ -174,6 +174,7 @@ namespace JohnBeClippin
                 entries = index.Recent();
             }
             catch (Exception e) { Toast(e.Message); entries = new Clip[0]; }
+            Label("RecentClipCount").Text = entries.Length.ToString();
             if (previousClip != null) UpdateNavigation(index);
             if (entries.Length == 0)
             {

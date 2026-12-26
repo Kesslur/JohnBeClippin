@@ -239,6 +239,8 @@ internal static class LibraryStress
         Reject(() => original.Execute(other,recycle));
         Check(original.Tracks == 2 && original.Mp3s == 3,"Count WAV, MP3 and trimmed MP3");
         Check(Trash().Length == 40,"Initial list cap");
+        var count = (TextBlock)window.FindName("RecentClipCount");
+        Check(count != null && count.Text == "40","Badge counts the 40 visible recordings once each");
 
         for (int i=0; i<150; i++)
         {
@@ -246,6 +248,7 @@ internal static class LibraryStress
             Check(Open,"Open confirmation");
             Click("CancelDelete");
             Check(!Open && moves == 0,"Cancelling is harmless");
+            Check(count.Text == "40","Cancel preserves the recent clip count");
         }
 
         Click(Trash()[0]);
@@ -265,6 +268,7 @@ internal static class LibraryStress
         shell.Recycle = path => { throw new IOException("Simulated unavailable bin"); };
         Click(Trash()[0]); Click("ConfirmDelete"); Wait();
         Check(moves == 0 && Trash().Length == 40 && Directory.Exists(clips[49]),"Failed recycle keeps row");
+        Check(count.Text == "40","Failed deletion preserves the recent clip count");
         shell.Recycle = recycle;
 
         Click(Trash()[0]);
@@ -281,6 +285,7 @@ internal static class LibraryStress
             Click("ConfirmDelete");
             Wait();
             Check(moves == 49-i && !Directory.Exists(clips[i]),"Repeated click moves selected folder once");
+            Check(count.Text == Math.Min(40,i).ToString(),"Badge follows backfilled rows through the last deletion");
             Check(((StackPanel)window.FindName("Home")).Visibility==Visibility.Visible,
                 "Deleting from Recent clips stays on the list");
             string saved = Path.Combine(bin,Path.GetFileName(clips[i]));

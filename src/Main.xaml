@@ -417,7 +417,14 @@
               </StackPanel>
             </Border>
             <Grid Margin="1,12,0,8">
-              <TextBlock Text="Recent clips" Style="{StaticResource Heading}"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <TextBlock Text="Recent clips" Style="{StaticResource Heading}"/>
+                <Border Background="{StaticResource SoftAccent}" CornerRadius="11" MinWidth="24"
+                        Margin="8,0,0,0" Padding="7,2" VerticalAlignment="Center">
+                  <TextBlock x:Name="RecentClipCount" Foreground="{StaticResource Accent}" FontSize="13"
+                             FontWeight="SemiBold" TextAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+              </StackPanel>
               <Button x:Name="OpenClip" Style="{StaticResource Quiet}" HorizontalAlignment="Right" Margin="0,0,-10,0" Padding="12,5" Foreground="{StaticResource Accent}"
                       ToolTip="Open audio (Ctrl+O) or drop files here to mix or trim" AutomationProperties.Name="Open clip">
                 <StackPanel Orientation="Horizontal">

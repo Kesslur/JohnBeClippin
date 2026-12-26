@@ -325,6 +325,8 @@ internal static class UiProbe
             var shell = new Shell(config,true);
             var window = shell.Window;
             Snap(window,"empty");
+            var recentCount = (TextBlock)window.FindName("RecentClipCount");
+            Check(recentCount.Text == "0" && recentCount.ActualWidth > 0,"Empty library shows a zero count");
             var header = (Grid)window.FindName("Header");
             var title = (TextBlock)window.FindName("AppName");
             var version = (TextBlock)window.FindName("AppVersion");
@@ -535,6 +537,7 @@ internal static class UiProbe
             Check(heard.Length == ClipSound.Make(0).Length,"Preview and save use the correct sound");
             ((Border)window.FindName("Notice")).Visibility = Visibility.Collapsed;
             Snap(window,"home");
+            Check(recentCount.Text == "1","Count one clip across multiple tracks and exports");
             Click(window,"ToggleGame");
             Snap(window,"discord-only");
             Click(window,"ToggleGame");
@@ -763,6 +766,7 @@ internal static class UiProbe
             shell.SetTone("Off");
             shell.Save();
             Until(() => previous.IsEnabled && Clip.Recent(folder).Length == 2, "Newer save enables Previous");
+            Check(recentCount.Text == "2","Saving from the editor updates the recent count");
             Check(sounds == 3, "Muted saves stay silent");
             var silent = shell.Audio.Mic = new Channel(-1,"Microphone",null,15,() => false) { Ready = true };
             silent.ObserveGate(true,History.Now-441);
