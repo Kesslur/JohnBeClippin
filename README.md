@@ -63,6 +63,35 @@ The play button beside a recent clip plays the full recording and shows progress
 
 With a track focused, use **↑** or **↓** to focus another source, **Enter** to include or mute it, **←** or **→** to move by 0.1 seconds, **Shift** with those arrows to move by 0.01 seconds, and **Space** to preview or stop playback. **Esc** returns to the clip list.
 
+## Cut out a piece
+
+Drag the two white edges around the part you want to remove. Click **Cut out** or press **Delete**. The gap closes across all tracks, including muted ones, so the remaining audio stays in sync. A mint dashed line marks each join. For example, cutting out seconds 2–4 of a six-second clip leaves a four-second clip.
+
+**Keep only** does the opposite and leaves just the highlighted part. Both buttons become available when you select less than the entire clip. **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z) remember up to 32 edits in the open editor.
+
+![The two remaining pieces meet at the mint marker](docs/cut.png)
+
+## Make one MP3 from several clips
+
+1. Highlight the first part. For a simple end-to-end clip, use **Keep only** if you need to trim the first recording.
+2. Click **Add audio**. Choose a recent recording, another part of the original, or **Open audio file…**.
+3. Select tracks in the second recording, trim the highlight, and use **Preview**. **Cancel** or **Esc** returns to the first clip unchanged.
+4. Choose where to put the second part.
+
+| Action | Result |
+| --- | --- |
+| **Insert after** | Plays the new part after the original highlight. Later audio moves to make room. |
+| **Replace** | Removes the original highlight and puts the new part in its place. |
+| **Layer** | Starts the new part at the left edge of the original highlight. Both play together. |
+
+![Selecting a sound effect to add](docs/add-audio.png)
+
+Each addition gets a separate track. Use its slider, mute or Solo to balance it with the others. **Play** checks the whole timeline. **Preview** and **Export mix MP3** use the highlight, up to 10 seconds. Click **Discord 4.9 s** to make a shorter cut.
+
+**Export before leaving the editor.** Edits and undo history are temporary. Your original files stay unchanged. Each added part can be up to 10 seconds, and the combined timeline can be up to 10 minutes.
+
+![Two trimmed sources ready to export as one four-second MP3](docs/combined.png)
+
 ## Balance your microphone and Discord
 
 In **Trim & export**, check **You · Mic** and **Discord**. Each active slider matches its waveform color. Use the slider below each track name to adjust it from −24 to +24 dB. For a loud mic and quiet call, try **−6 dB** on your mic and **+6 dB** on Discord. Click **Preview** and adjust as you listen. Click the dB value to reset only that track.
@@ -188,6 +217,8 @@ Run these PowerShell commands from the project folder on Windows 11 x64 with .NE
 ```
 
 **-Test** exercises update checks offline, including automatic and manual prompts, long and missing release notes, dismissal, consent, preference persistence, late responses, invalid releases, cancellation, damaged downloads and a restart between two disposable test executables. Run **.\build\ReleaseProbe.exe --live** after testing to download and verify the latest public build without installing it.
+
+**-Test** checks 160 randomized edits, audio at joins, zoom, undo and redo, short replacements, muted tracks, and a decoded MP3 containing both test sources. The offscreen editor tests also check that the originals are byte-identical after editing.
 
 **-Test** verifies the Windows company metadata and all nine embedded icon sizes. It also exercises replay timing, delayed microphone packets, Mouse 4 through WAV export, Discord process grouping, silence, dual mic shortcuts, synthetic Discord preference changes, stereo mixing, MP3 frames, first-run cancellation and confirmation, settings migration, UI rendering, slider positions and keyboard steps, dropdown selection, waveform detail and playhead alignment across window sizes, cursor-centered wheel zoom, panning, synchronized trimming, automatic boost on quiet and canceling tracks, measured MP3 gain after decoding, file decoding, imported crops and simulated confirmation sounds. To test a reduced-volume Prism sound on the current output, run **.\build\SoundProbe.exe --play** after **-Test**. Add **-Stage** to compile the executable into the build directory while an older version is running. **-Hardware** needs an interactive Windows session and a working output device. It plays quiet test tones, checks automatic app separation and exercises hidden tray startup and hotkey handling. Neither suite opens your microphone or registers itself for startup.
 

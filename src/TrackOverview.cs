@@ -6,7 +6,7 @@ namespace JohnBeClippin
 {
     // Keep only the peaks for display. Preview/export read the requested frames
     // directly, even when a long clip has many separate application tracks.
-    internal sealed class TrackOverview
+    internal sealed partial class TrackOverview
     {
         public const int Bars = 119;
         public readonly int[] Peaks = new int[Bars];
@@ -24,11 +24,25 @@ namespace JohnBeClippin
         static readonly SemaphoreSlim ImportSlot = new SemaphoreSlim(1,1);
 
         public TrackOverview(string path, CancellationToken cancel, bool imported = false, int remaining = ImportLimit)
+            : this(path,cancel,imported,remaining,null) { }
+
+        // Takes ownership of a rendered selection. No need to retain its full
+        // decoded source just to insert a few seconds into another recording.
+        internal static TrackOverview FromPcm(short[] samples)
+        {
+            if (samples == null) throw new ArgumentNullException("samples");
+            if (samples.Length == 0 || samples.Length % 2 != 0 || samples.Length > Clips.Limit * 2)
+                throw new ArgumentException("Choose up to ten seconds of stereo audio.","samples");
+            return new TrackOverview(null,CancellationToken.None,true,0,samples);
+        }
+
+        TrackOverview(string path, CancellationToken cancel, bool imported, int remaining, short[] samples)
         {
             this.path = path;
             // Keep an imported snapshot for exact preview and export, without
             // locking or rewriting the original. Limit concurrent large decodes.
-            if (imported)
+            if (samples != null) importedPcm = samples;
+            else if (imported)
             {
                 ImportSlot.Wait(cancel);
                 try
@@ -60,7 +74,7 @@ namespace JohnBeClippin
                         int count = Math.Min(end - pos, 8192);
                         if (!imported)
                         {
-                            ReadBlock(f, block, count * 4);
+                            ReadBlock(f.BaseStream, block, count * 4);
                             Buffer.BlockCopy(block, 0, pcm, 0, count * 4);
                         }
                         int offset = imported ? pos * 2 : 0;
@@ -88,7 +102,7 @@ namespace JohnBeClippin
             }
         }
 
-        static void ReadBlock(BinaryReader f, byte[] block, int bytes)
+        static void ReadBlock(Stream f, byte[] block, int bytes)
         {
             int pos = 0;
             while (pos < bytes)
@@ -146,6 +160,11 @@ namespace JohnBeClippin
                 return;
             }
 
+            if (pieces != null)
+            {
+                EditedPeaks(start,count,peaks);
+                return;
+            }
             int bin = start / PeakFrames, pos = start;
             for (int bar = 0; bar < peaks.Length; bar++)
             {
@@ -171,6 +190,7 @@ namespace JohnBeClippin
         {
             // The imported buffer is immutable and already in playback format.
             if (start < 0 || start > Frames) throw new ArgumentOutOfRangeException("start");
+            if (pieces != null) return new SpliceStream(this,start);
             if (importedPcm != null) return new PcmStream(importedPcm,start);
             var file = File.OpenRead(path);
             try
@@ -188,28 +208,24 @@ namespace JohnBeClippin
 
         public short[] ReadCut(int start, int count)
         {
-            if (importedPcm != null)
+            if (count < 1 || count > Clips.Limit || start < 0 || start > Frames-count)
+                throw new InvalidDataException("Choose a valid selection up to 10 seconds long.");
+            var cut = new short[count*2];
+            if (importedPcm != null) Buffer.BlockCopy(importedPcm,start*4,cut,0,count*4);
+            else
             {
-                if (count < 1 || count > Clips.Limit || start < 0 || start > Frames-count)
-                    throw new InvalidDataException("Choose a valid selection up to 10 seconds long.");
-                var selection = new short[count*2];
-                Buffer.BlockCopy(importedPcm,start*4,selection,0,count*4);
-                return selection;
+                using (var reader = FullTrack(start))
+                {
+                    var bytes = new byte[Math.Min(count*4,16384)];
+                    for (int pos = 0; pos < count*4; pos += bytes.Length)
+                    {
+                        int size = Math.Min(bytes.Length,count*4-pos);
+                        ReadBlock(reader,bytes,size);
+                        Buffer.BlockCopy(bytes,0,cut,pos,size);
+                    }
+                }
             }
-            using (var f = new BinaryReader(File.OpenRead(path)))
-            {
-                // A source may have been replaced since the editor drew its peaks.
-                // Keep the read handle open throughout the check and the cut.
-                if (Clips.ValidateWave(f) / 4 != Frames || File.GetLastWriteTimeUtc(path) != modified ||
-                    count < 1 || count > Clips.Limit || start < 0 || start > Frames-count)
-                    throw new InvalidDataException("The selected track has changed. Reopen the clip.");
-                f.BaseStream.Seek(start*4,SeekOrigin.Current);
-                var block = new byte[count*4];
-                ReadBlock(f,block,block.Length);
-                var cut = new short[count*2];
-                Buffer.BlockCopy(block,0,cut,0,block.Length);
-                return cut;
-            }
+            return cut;
         }
     }
 }

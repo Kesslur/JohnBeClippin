@@ -51,6 +51,14 @@ namespace JohnBeClippin
             return priorFirst != First || priorCount != Count;
         }
 
+        internal TimelineView AtJoin(int frames, int join)
+        {
+            var view = new TimelineView(frames);
+            view.span = Math.Min(span,frames);
+            view.Center(join,join);
+            return view;
+        }
+
         internal void Center(int start, int end)
         {
             first = Math.Max(0,Math.Min(Total-span,(start + end - span)/2));
@@ -104,11 +112,9 @@ namespace JohnBeClippin
             controls.Children.Add(zoomIn);
             controls.Children.Add(zoomFit);
             footer.Children.Add(controls);
-            var hint = Text("Scroll to zoom   ·   Drag edges to trim",true);
-            hint.ToolTip = "Hold Shift and scroll to pan. Drag the selection to move it.";
-            hint.TextWrapping = TextWrapping.Wrap;
-            hint.Margin = new Thickness(0,0,6,0);
-            footer.Children.Add(hint);
+            if (destination == null) footer.Children.Add(EditButtons());
+            else footer.Children.Add(Text("Drag the edges to choose the part to add.",true));
+            controls.ToolTip = "Scroll to zoom. Hold Shift and scroll to pan.";
             panel.Children.Add(footer);
         }
 

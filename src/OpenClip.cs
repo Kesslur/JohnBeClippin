@@ -31,7 +31,7 @@ namespace JohnBeClippin
 
         bool CanOpenClip()
         {
-            return !closing && !quitAfterWrite && binding == 0 && deleteRequest == null &&
+            return destination == null && !closing && !quitAfterWrite && binding == 0 && deleteRequest == null &&
                 Find<Grid>("Options").Visibility != Visibility.Visible;
         }
 

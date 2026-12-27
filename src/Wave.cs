@@ -119,7 +119,18 @@ namespace JohnBeClippin
         internal void ReleaseTrack()
         {
             CancelDrag();
+            if (IsMouseCaptured) ReleaseMouseCapture();
             overview = null;
+            frames = viewOffset = ViewStart = ViewFrames = Start = End = 0;
+            ShowPosition(-1);
+            if (highlight != null)
+            {
+                selection.Rect = Rect.Empty;
+                leftGrip.Opacity = rightGrip.Opacity = 0;
+            }
+            if (joins != null) joins.Opacity = 0;
+            Array.Clear(peaks,0,peaks.Length);
+            InvalidateVisual();
         }
 
         double FrameAt(double x) { return ViewStart + x * ViewFrames / ActualWidth; }
@@ -142,7 +153,7 @@ namespace JohnBeClippin
         // Retain the bright waveform behind a moving clip. A drag changes
         // three coordinates per track, without rebuilding any peak drawings.
         readonly VisualCollection visuals;
-        DrawingVisual highlight, leftGrip, rightGrip;
+        DrawingVisual highlight, joins, leftGrip, rightGrip;
         RectangleGeometry selection;
 
         void PrepareEditor()
@@ -156,6 +167,14 @@ namespace JohnBeClippin
                 Unloaded += delegate { CancelDrag(); };
                 Cursor = Cursors.Hand;
             }
+            // Keep splices above the highlighted audio and behind both grips.
+            // A moving selection or playhead never has to redraw them.
+            if (overview.Joins.Length != 0 && joins == null)
+            {
+                joins = new DrawingVisual();
+                visuals.Insert(1,joins);
+            }
+            if (joins != null) joins.Opacity = overview.Joins.Length == 0 ? 0 : 1;
             InvalidateVisual();
         }
 
@@ -272,9 +291,46 @@ namespace JohnBeClippin
                 bright.DrawDrawing(bars);
                 if (!IsSelected) bright.Pop();
             }
+            if (joins != null && joins.Opacity > 0) DrawJoins(w,h);
             DrawGrip(leftGrip,h);
             DrawGrip(rightGrip,h);
             SetSelection(Start,End);
+        }
+
+        void DrawJoins(double w, double h)
+        {
+            using (var dc = joins.RenderOpen())
+            {
+                dc.PushClip(new RectangleGeometry(new Rect(0,0,w,h)));
+                dc.PushOpacity(IsSelected ? .94 : .62);
+                var dash = new Pen(Green,1.3) { DashStyle = new DashStyle(new[] { 3.0, 2.4 },0) };
+                dash.Freeze();
+                double previous = -8;
+                foreach (int boundary in overview.Joins)
+                {
+                    // The fine-trim view has its own origin within the track.
+                    int frame = boundary - viewOffset;
+                    if (!InView(frame)) continue;
+                    double x = PixelAt(frame);
+                    if (x - previous < 8) continue;
+                    previous = x;
+                    dc.PushOpacity(.64);
+                    dc.DrawRectangle(Brushes.Black,null,new Rect(x-1.5,0,3,h));
+                    dc.Pop();
+                    if (h > 6) dc.DrawLine(dash,new Point(x,1),new Point(x,h-5));
+                    var notch = new StreamGeometry();
+                    using (var path = notch.Open())
+                    {
+                        path.BeginFigure(new Point(x-4,h),true,true);
+                        path.LineTo(new Point(x,h-5),true,false);
+                        path.LineTo(new Point(x+4,h),true,false);
+                    }
+                    notch.Freeze();
+                    dc.DrawGeometry(Green,null,notch);
+                }
+                dc.Pop();
+                dc.Pop();
+            }
         }
 
         void DrawGrip(DrawingVisual grip, double h)

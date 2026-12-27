@@ -17,7 +17,7 @@ namespace JohnBeClippin
         {
             internal string File, Title;
             internal Button Label, Solo;
-            internal bool Included, Pc, App, Mic, Combined;
+            internal bool Included, Pc, App, Mic, Combined, Added;
             internal Border Check;
             internal Border Row;
             internal Brush SelectedBackground;
@@ -48,9 +48,13 @@ namespace JohnBeClippin
         bool updating, exporting;
         CancellationTokenSource pendingRead;
 
-        void ClearEditor()
+        void ClearEditor(bool resetHistory = true)
         {
             StopPreview();
+            if (resetHistory) ResetEdits();
+            if (addRead != null) { addRead.Cancel(); addRead = null; }
+            cutOut = keepOnly = undoEdit = redoEdit = addAudio = null;
+            replaceAudio = layerAudio = null;
             if (pendingRead != null) { pendingRead.Cancel(); pendingRead = null; }
             if (lanes != null)
                 foreach (var lane in lanes)
@@ -88,7 +92,13 @@ namespace JohnBeClippin
 
         internal void Edit(Clip clip, ClipLibrary library = null)
         {
-            ClearEditor();
+            ResetEdits();
+            BuildEditor(clip,library,null);
+        }
+
+        void BuildEditor(Clip clip, ClipLibrary library, EditState restore)
+        {
+            ClearEditor(false);
             editing = clip;
             exporting = false;
             // Full mix is a library convenience. Prefer independent originals
@@ -109,8 +119,9 @@ namespace JohnBeClippin
             var root = Panel("Editor");
             root.Visibility = Visibility.Visible;
             var header = new Grid { Margin = new Thickness(0,2,0,14) };
-            var back = Button("‹   All clips",Home,"Quiet");
-            root.RegisterName("EditorBack",back);
+            bool adding = destination != null;
+            var back = adding ? Button("‹   Cancel",CancelAdd,"Quiet") : Button("‹   All clips",Home,"Quiet");
+            root.RegisterName(adding ? "CancelAdd" : "EditorBack",back);
             back.Padding = new Thickness(4,4,5,4);
             var navigation = new StackPanel { Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
@@ -118,18 +129,20 @@ namespace JohnBeClippin
             header.Children.Add(navigation);
             var headingText = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center, MaxWidth = 186 };
-            var title = Text("Soundboard editor");
+            var title = Text(adding ? "Add audio" : "Soundboard editor");
             title.Style = Style("Heading");
             title.HorizontalAlignment = HorizontalAlignment.Center;
             headingText.Children.Add(title);
             header.Children.Add(headingText);
-            var folder = Button(clip.Imported && files.Length == 1 ? "Show file" : "Show files",
-                () => Browse(clip.Imported && files.Length == 1 ? files[0] : clip.Folder),"Quiet");
+            bool oneFile = clip.Imported && clip.Tracks.Length == 1;
+            var folder = Button(oneFile ? "Show file" : "Show files",
+                () => Browse(oneFile ? clip.Tracks[0] : clip.Folder),"Quiet");
             var actions = new StackPanel { Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right };
             actions.Children.Add(folder);
-            if (clip.InLibrary(settings.Folder)) BuildNavigation(root,navigation,headingText,library);
-            if (ClipRemoval.CanOffer(clip,settings.Folder))
+            if (adding) editorLibrary = library;
+            else if (clip.InLibrary(settings.Folder)) BuildNavigation(root,navigation,headingText,library);
+            if (!adding && ClipRemoval.CanOffer(clip,settings.Folder))
             {
                 var remove = Button("Delete", () => AskDelete(clip),"Quiet");
                 root.RegisterName("EditorDelete",remove);
@@ -156,7 +169,9 @@ namespace JohnBeClippin
                 root.Children.Add(filename);
             }
 
-            lanes = new Lane[files.Length];
+            if (adding) AddInstructions(root);
+            int originalTracks = files.Length;
+            lanes = new Lane[originalTracks + (restore == null ? 0 : restore.AddedNames.Length)];
             var panel = new StackPanel();
             root.Children.Add(new Border { Style = Style("Panel"), Padding = new Thickness(12,13,12,10), Child = panel });
             var heading = new DockPanel { Margin = new Thickness(9,0,9,10) };
@@ -202,11 +217,14 @@ namespace JohnBeClippin
             int apps = 0;
             for (int i = 0; i < lanes.Length; i++)
             {
-                string file = files[i], name = Clip.FileName(file);
-                bool app = !clip.Imported && name.StartsWith("App - ",StringComparison.Ordinal);
-                var lane = new Lane { File = file, App = app, Mic = !clip.Imported && name == "Microphone",
-                    Pc = !clip.Imported && name == "PC audio", Combined = !clip.Imported && name == "Full mix" };
-                lane.Title = lane.Mic ? "You · Mic" : app ? name.Substring(6) :
+                bool added = i >= originalTracks;
+                string file = added ? restore.AddedNames[i-originalTracks] : files[i];
+                string name = added ? file : Clip.FileName(file);
+                bool native = !added && !clip.Imported;
+                bool app = native && name.StartsWith("App - ",StringComparison.Ordinal);
+                var lane = new Lane { File = file, Added = added, App = app, Mic = native && name == "Microphone",
+                    Pc = native && name == "PC audio", Combined = native && name == "Full mix" };
+                lane.Title = added ? file : lane.Mic ? "You · Mic" : app ? name.Substring(6) :
                     clip.Imported && lanes.Length == 1 ? "Audio" : name;
                 lanes[i] = lane;
                 Brush tint = lane.Pc ? Color("Blue") : lane.Mic ? Color("Rose") :
@@ -287,7 +305,8 @@ namespace JohnBeClippin
             BuildZoomTools(panel);
 
             BuildTools(root);
-            LoadTracks();
+            if (restore == null) LoadTracks();
+            else RestoreEdit(restore);
         }
 
         // Use extra height for larger waveforms or to show more than four
@@ -319,7 +338,7 @@ namespace JohnBeClippin
 
         // At wider sizes keep the action buttons together alongside the
         // sliders. Reuse the same controls so focus and playback survive a resize.
-        static Grid EditorTools(StackPanel settings, Button play, Button listen, Button save)
+        static Grid EditorTools(StackPanel settings, Button play, Button listen, FrameworkElement save)
         {
             var layout = new Grid();
             layout.ColumnDefinitions.Add(new ColumnDefinition());
@@ -436,6 +455,12 @@ namespace JohnBeClippin
             preview.Width = 110;
             preview.Margin = new Thickness(0,0,12,0);
             root.RegisterName("Preview",preview);
+            if (destination != null)
+            {
+                tools.Child = EditorTools(panel,playFull,preview,BuildInsertActions(root));
+                playFull.IsEnabled = preview.IsEnabled = false;
+                return;
+            }
             export = Button("",Export,"Primary");
             root.RegisterName("Export",export);
             export.Height = 42;
@@ -464,6 +489,8 @@ namespace JohnBeClippin
                 "Choose PC audio for all apps, or select apps individually." : null;
             if (!editing.Imported && !hasMic && editing.MicNotice == null && settings.Mode > 0)
                 help = "This recording has no microphone track.";
+            if (undo.Count > 0)
+                help = "Export the highlight before leaving. Your original files stay unchanged.";
             if (help != null)
             {
                 var note = Text(help,true);
@@ -521,19 +548,10 @@ namespace JohnBeClippin
                     lane.Included = imported || lane == selected ||
                         (editing.Requested == null && selected.Pc && lane.Mic);
                 }
-                timeline = new TimelineView(frames);
-                fineView = new TimelineView(DetailFrames);
-                UpdateRuler();
-                updating = true;
-                length.Minimum = Math.Min(.1,frames / (double)History.Rate);
-                length.Maximum = Math.Min(Clips.Limit,frames) / (double)History.Rate;
-                updating = false;
-                discordLength.IsEnabled = length.IsEnabled = true;
-                RefreshMix();
                 var mix = Included();
                 initialStart = mix.Max(l => l.Source.SuggestedStart);
                 discordStart = mix.Max(l => l.Source.DiscordStart);
-                SetRange(initialStart,Math.Min(frames,initialStart+Clips.Limit));
+                SetTimeline(initialStart,Math.Min(frames,initialStart+Clips.Limit),null);
             }
             finally
             {
@@ -585,14 +603,18 @@ namespace JohnBeClippin
             playFull.IsEnabled = preview.IsEnabled = mix.Length > 0;
             export.IsEnabled = mix.Length > 0 && !exporting;
             string title = mix.Length == 1 ? mix[0].Title : "mix";
-            exportName.Text = mix.Length == 0 ? "Select a track" : mix.Length > 1 ?
-                "Export mix MP3" : editing.Imported ? "Export MP3" : "Export " + title + " MP3";
             string names = String.Join(", ",mix.Select(l => l.Title));
-            export.ToolTip = names.Length == 0 ? exportName.Text : "Export " + names;
+            if (destination == null)
+            {
+                exportName.Text = mix.Length == 0 ? "Select a track" : mix.Length > 1 ?
+                    "Export mix MP3" : editing.Imported || mix[0].Added ? "Export MP3" : "Export " + title + " MP3";
+                export.ToolTip = names.Length == 0 ? exportName.Text : "Export " + names;
+                AutomationProperties.SetName(export,exportName.Text);
+            }
+            UpdateEditButtons();
             playFull.ToolTip = "Play " + names + " from start to finish";
             preview.ToolTip = "Preview the highlighted selection (up to 10 seconds)";
             AutomationProperties.SetName(playFull, "Play full " + title);
-            AutomationProperties.SetName(export, exportName.Text);
             AutomationProperties.SetName(preview, "Preview " + title);
         }
 
@@ -616,7 +638,8 @@ namespace JohnBeClippin
             // Never double those signals or layer a pre-mixed master.
             if (include)
                 foreach (var other in lanes)
-                    if (solo || lane.Combined || other.Combined || (lane.Pc && other.App) || (lane.App && other.Pc))
+                    if (solo || (!lane.Added && !other.Added && (lane.Combined || other.Combined ||
+                        (lane.Pc && other.App) || (lane.App && other.Pc))))
                         other.Included = false;
             lane.Included = include;
             FocusLane(include ? lane : lanes.FirstOrDefault(l => l.Included) ?? lane);
@@ -719,6 +742,7 @@ namespace JohnBeClippin
                 updating = true;
                 length.Value = selectionFrames/44100.0;
                 updating = false;
+                UpdateEditButtons();
                 bool tooLong = selectionFrames > Clips.DiscordLimit;
                 discordWarning.Visibility = tooLong ? Visibility.Visible : Visibility.Collapsed;
                 lengthLimit.Visibility = tooLong ? Visibility.Collapsed : Visibility.Visible;
@@ -731,12 +755,13 @@ namespace JohnBeClippin
 
         async void Export()
         {
-            if (selected == null || !export.IsEnabled || closing || quitAfterWrite) return;
+            if (selected == null || destination != null || !export.IsEnabled || closing || quitAfterWrite) return;
             if (work >= 2) { Toast("Two file operations are already in progress."); return; }
             StopPreview();
             var button = export;
             button.IsEnabled = false;
             exporting = true;
+            UpdateEditButtons();
             var mix = Included();
             var sources = mix.Select(l => l.Source).ToArray();
             var levels = mix.Select(l => l.Gain.Decibels).ToArray();
@@ -748,7 +773,7 @@ namespace JohnBeClippin
             {
                 bool imported = editing.Imported;
                 string directory = imported ? Path.Combine(settings.Folder,"Exports") : editing.Folder;
-                string name = mix.Length > 1 ? "Mix" : Clip.FileName(mix[0].File);
+                string name = mix.Length > 1 || mix[0].Added ? "Mix" : Clip.FileName(mix[0].File);
                 if (imported && name.Length > 64) name = name.Substring(0,Char.IsHighSurrogate(name[63]) ? 63 : 64);
                 string stamp = DateTime.Now.ToString(imported ? "yyyy-MM-dd HH-mm-ss-fff" : "HH-mm-ss-fff");
                 string file = Path.Combine(directory, name + " - cut " + stamp + ".mp3");
@@ -772,6 +797,7 @@ namespace JohnBeClippin
                 if (button == export && lanes != null)
                 {
                     exporting = false;
+                    UpdateEditButtons();
                     button.IsEnabled = lanes.Any(l => l.Included);
                 }
                 Finished();

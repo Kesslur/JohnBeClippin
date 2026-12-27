@@ -109,6 +109,7 @@ namespace JohnBeClippin
                 if (bound) Shortcuts.UnregisterHotKey(handle, ActionId);
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
                 if (pendingRead != null) pendingRead.Cancel();
+                if (addRead != null) addRead.Cancel();
                 if (playingTone != null) playingTone.Cancel();
                 StopPreview();
                 Audio.Dispose();
@@ -453,6 +454,7 @@ namespace JohnBeClippin
             { DismissDelete(); e.Handled = true; return; }
             if (binding == 0)
             {
+                if (HandleEditKey(e)) { e.Handled = true; return; }
                 if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control && CanOpenClip())
                 {
                     e.Handled = true;

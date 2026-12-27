@@ -209,6 +209,7 @@ namespace JohnBeClippin
             catch (Exception e) { Toast(e.Message); entries = new Clip[0]; }
             CountSavedClips(index,entries);
             if (previousClip != null) UpdateNavigation(index);
+            else if (destination != null) editorLibrary = index;
             if (entries.Length == 0)
             {
                 var empty = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
