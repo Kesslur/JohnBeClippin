@@ -348,6 +348,16 @@ internal static class UiProbe
             Click(window,"Preferences");
             ((TextBlock)window.FindName("SavePath")).Text = @"Music\JohnBeClippin";
             Snap(window,"settings");
+            var optionsStatus = (TextBlock)window.FindName("OptionsStatus");
+            Check(optionsStatus.Visibility == Visibility.Collapsed && optionsStatus.Text == "",
+                "Settings should end at the update switch when there is no error");
+            foreach (string name in new[] { "Startup", "AutoUpdates", "ToneVolume", "CheckUpdates" })
+            {
+                var control = (Control)window.FindName(name);
+                Check(control.FocusVisualStyle == window.FindResource("KeyboardFocus") &&
+                    !control.Template.Triggers.OfType<Trigger>().Any(t => t.Property == UIElement.IsKeyboardFocusedProperty),
+                    name + " should leave focus cues to keyboard navigation");
+            }
             var checkUpdates = (Button)window.FindName("CheckUpdates");
             var updateStatus = (TextBlock)window.FindName("UpdateStatus");
             Check(((TextBlock)window.FindName("UpdateVersion")).Text.EndsWith(version.Text) &&
@@ -413,8 +423,16 @@ internal static class UiProbe
             Check(Settings.Load(folder,folder).SoundVolume == 40, "Sound level persists");
             Click(window,"Startup");
             Check(!Settings.Load(folder,folder).StartWithWindows,"Remember startup disabled");
+            string settingsFile = config.StoragePath;
+            // Force a save error by treating the test profile file as a directory.
+            config.StoragePath = Path.Combine(settingsFile,"unwritable.xml");
+            Click(window,"Startup");
+            Check(optionsStatus.Visibility == Visibility.Visible && optionsStatus.Text.Contains("Could not change startup"),
+                "Settings must still report a failed save");
+            config.StoragePath = settingsFile;
             Click(window,"Startup");
             Check(Settings.Load(folder,folder).StartWithWindows,"Remember startup enabled");
+            Check(optionsStatus.Visibility == Visibility.Collapsed,"Successful retry clears the error row");
             Click(window,"Done");
             Click(window,"Plus");
             Check(config.Seconds == 20 && Settings.Load(folder,folder).Seconds == 20,"Increase duration by five");

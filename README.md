@@ -142,9 +142,9 @@ The entire clip folder goes to the Windows Recycle Bin, including any trimmed ex
 
 ## Check for updates
 
-By default, JohnBeClippin checks GitHub once at launch for a newer stable version. It stays quiet if you’re up to date or offline. At sign-in the app stays in the tray and sends a Windows notification if an update is available. Click the notification or open the app to see what changed.
+By default, JohnBeClippin checks GitHub once for a newer stable version 30 seconds after launch. It stays quiet if you’re up to date or offline. At sign-in the app stays in the tray and sends a Windows notification if an update is available. Click the notification or open the app to see what changed.
 
-You can also use **Settings → Check for updates** at any time. Both checks show **What’s new** with the version and a scrollable summary from that release. **Full notes on GitHub** opens the page for that exact version. If there are no notes, the prompt says so. Checking never starts a download on its own.
+Use **Settings → Check for updates** to check immediately. A manual check during those 30 seconds cancels the scheduled check. Both checks show **What’s new** with the version and a scrollable summary from that release. **Full notes on GitHub** opens the page for that exact version. If there are no notes, the prompt says so. Checking never starts a download on its own.
 
 - **Update & restart** downloads the version shown. The app checks the file name, size, SHA-256 and version before installing. Save your replay first.
 - **Later** dismisses the offer until your next launch. You can keep recording without interruption.

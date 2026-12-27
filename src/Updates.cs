@@ -16,6 +16,7 @@ namespace JohnBeClippin
         CancellationTokenSource startupRequest;
         GitHubUpdate offeredUpdate;
         bool installing, startupChecked;
+        internal Func<int,CancellationToken,Task> StartupDelay = Task.Delay;
         internal Func<Version,CancellationToken,GitHubUpdate> CheckRelease;
         internal Func<GitHubUpdate,CancellationToken,byte[]> DownloadUpdate;
 
@@ -63,11 +64,16 @@ namespace JohnBeClippin
             if (startupChecked || !settings.CheckAtStartup || CheckRelease == null ||
                 updateRequest != null || closing || quitAfterWrite) return;
             startupChecked = true;
-            using (var stop = startupRequest = new CancellationTokenSource(20000))
+            using (var stop = startupRequest = new CancellationTokenSource())
             {
                 try
                 {
-                    var release = await Task.Run(() => CheckRelease(UpdateInstaller.Current,stop.Token));
+                    await StartupDelay(30000,stop.Token);
+                    if (stop.IsCancellationRequested || closing || quitAfterWrite ||
+                        !settings.CheckAtStartup || updateRequest != null) return;
+                    // The network timeout starts only after the startup delay.
+                    stop.CancelAfter(20000);
+                    var release = await Task.Run(() => CheckRelease(UpdateInstaller.Current,stop.Token),stop.Token);
                     if (release == null || stop.IsCancellationRequested || closing || quitAfterWrite ||
                         !settings.CheckAtStartup || updateRequest != null) return;
                     ShowOffer(release);

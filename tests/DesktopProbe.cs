@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -148,7 +149,9 @@ internal static class DesktopProbe
             var application = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             var config = new Settings { SaveSound="Off", Hotkey=0x87 | 512 | 1024, Seconds=2, Folder=folder, Separate=false };
             var s = new Shell(config,false);
-            int checks = 0;
+            int checks = 0, due = 0;
+            var delay = new TaskCompletionSource<bool>();
+            s.StartupDelay = (ms,token) => { due = ms; return delay.Task; };
             s.CheckRelease = delegate { Interlocked.Increment(ref checks); return null; };
             var w = s.Window;
             w.ShowActivated=false;
@@ -161,6 +164,9 @@ internal static class DesktopProbe
             Check(!Shortcuts.Register(handle,93,config.Hotkey),"Hotkey reserved");
             Pump(() => s.Audio.Pc.Ready || s.Audio.Pc.Error != null);
             Check(s.Audio.Pc.Ready && s.Audio.Mic==null,"PC started with mic off");
+            Pump(() => due != 0);
+            Check(due == 30000 && Volatile.Read(ref checks) == 0,"Tray launch waits 30 seconds before checking");
+            delay.SetResult(true);
             Pump(() => Volatile.Read(ref checks) == 1);
             Check(!w.IsVisible,"Startup update check keeps tray launch hidden");
             s.Restore();

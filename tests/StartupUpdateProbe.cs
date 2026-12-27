@@ -13,10 +13,10 @@ using JohnBeClippin;
 // Offline only. No recording, network request, download or installation.
 internal static class StartupUpdateProbe
 {
-    const string Feed = "{\"tag_name\":\"v1.9.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{" +
+    const string Feed = "{\"tag_name\":\"v1.9.2\",\"draft\":false,\"prerelease\":false,\"assets\":[{" +
         "\"name\":\"JohnBeClippin.exe\",\"state\":\"uploaded\",\"size\":3," +
         "\"digest\":\"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"," +
-        "\"browser_download_url\":\"https://github.com/Kesslur/JohnBeClippin/releases/download/v1.9.0/JohnBeClippin.exe\"}]}";
+        "\"browser_download_url\":\"https://github.com/Kesslur/JohnBeClippin/releases/download/v1.9.2/JohnBeClippin.exe\"}]}";
 
     const string Notes = "- **Playback** resumes faster when you switch tracks.\\n" +
         "- The editor remembers your zoom level when you reopen a clip.\\n" +
@@ -124,10 +124,18 @@ internal static class StartupUpdateProbe
         shell.DownloadUpdate = delegate { Interlocked.Increment(ref downloads); return null; };
         shell.CheckRelease = delegate { Interlocked.Increment(ref calls); return newer; };
         Silent(window);
-        await Task.WhenAll(shell.CheckAtStartup(),shell.CheckAtStartup());
+        var delay = new TaskCompletionSource<bool>();
+        int due = 0, schedules = 0;
+        shell.StartupDelay = (ms,token) => { due = ms; schedules++; return delay.Task; };
+        var launch = Task.WhenAll(shell.CheckAtStartup(),shell.CheckAtStartup());
+        Check(!launch.IsCompleted && due == 30000 && schedules == 1 && calls == 0 && downloads == 0,
+            "Startup should schedule one 30-second wait before checking");
+        Silent(window);
+        delay.SetResult(true);
+        await launch;
         Check(calls == 1 && ((Border)window.FindName("UpdatePrompt")).Visibility == Visibility.Visible,
             "One release lookup and one visible prompt expected");
-        Check(((TextBlock)window.FindName("UpdateTitle")).Text.Contains("v1.9.0") &&
+        Check(((TextBlock)window.FindName("UpdateTitle")).Text.Contains("v1.9.2") &&
               ((Button)window.FindName("InstallUpdate")).IsEnabled,"Missing version or disabled install action");
         Snap(window,"update");
         var notes = (TextBlock)window.FindName("UpdateNotes");
@@ -144,9 +152,10 @@ internal static class StartupUpdateProbe
         var saved = Settings.Load(root,root);
         Check(!saved.CheckAtStartup,"Disabled startup preference was not saved");
         shell = new Shell(saved,true);
+        shell.StartupDelay = delegate { schedules++; return Task.FromResult(true); };
         shell.CheckRelease = delegate { Interlocked.Increment(ref calls); return newer; };
         await shell.CheckAtStartup();
-        Check(calls == 1,"A disabled check still requested metadata");
+        Check(schedules == 1 && calls == 1,"A disabled check scheduled a wait or requested metadata");
         Silent(shell.Window);
         Click(shell.Window,"AutoUpdates");
         shell.Window.Close();
@@ -155,6 +164,7 @@ internal static class StartupUpdateProbe
         // Accept on the next launch. Do not fetch a different version from the
         // feed between consent and download, even if the button is clicked twice.
         shell = new Shell(Settings.Load(root,root),true);
+        shell.StartupDelay = delegate { return Task.FromResult(true); };
         shell.CheckRelease = delegate { Interlocked.Increment(ref calls); return newer; };
         GitHubUpdate accepted = null;
         shell.DownloadUpdate = (release,token) =>
@@ -179,12 +189,13 @@ internal static class StartupUpdateProbe
         foreach (bool offline in new[] { false, true })
         {
             shell = new Shell(new Settings { Folder = root },true);
+            shell.StartupDelay = delegate { return Task.FromResult(true); };
             calls = 0;
             shell.CheckRelease = delegate
             {
                 Interlocked.Increment(ref calls);
                 if (offline) throw new WebException("Simulated offline startup");
-                return GitHubUpdate.Parse(feed,new Version(1,9,0));
+                return GitHubUpdate.Parse(feed,new Version(1,9,2));
             };
             await shell.CheckAtStartup();
             Check(calls == 1,"Expected a startup check");
@@ -193,7 +204,29 @@ internal static class StartupUpdateProbe
         }
 
         foreach (string action in new[] { "Close", "AutoUpdates", "CheckUpdates" })
+        {
+            await DuringDelay(root,action);
             await LateResult(root,newer,action);
+        }
+    }
+
+    static async Task DuringDelay(string root, string action)
+    {
+        var shell = new Shell(new Settings { Folder = root },true);
+        int checks = 0;
+        CancellationToken waiting = CancellationToken.None;
+        shell.StartupDelay = (ms,token) => { waiting = token; return Task.Delay(Timeout.Infinite,token); };
+        shell.CheckRelease = delegate { Interlocked.Increment(ref checks); return null; };
+        var pending = shell.CheckAtStartup();
+        Check(!pending.IsCompleted && waiting.CanBeCanceled && checks == 0,"Expected a cancellable startup delay");
+        if (action == "Close") shell.Window.Close();
+        else Click(shell.Window,action);
+        Check(waiting.IsCancellationRequested,action + " did not cancel the startup delay");
+        await pending;
+        if (action == "CheckUpdates") await WaitForCheck(shell.Window);
+        Check(checks == (action == "CheckUpdates" ? 1 : 0),action + " triggered an unexpected lookup count");
+        Silent(shell.Window);
+        if (action != "Close") shell.Window.Close();
     }
 
     // A canceled startup lookup must never interrupt an explicit user action.
@@ -201,6 +234,7 @@ internal static class StartupUpdateProbe
     {
         int count = 0;
         var shell = new Shell(new Settings { Folder = root },true);
+        shell.StartupDelay = delegate { return Task.FromResult(true); };
         var started = new TaskCompletionSource<bool>();
         bool cancelled = false;
         shell.CheckRelease = delegate(Version current, CancellationToken token)
@@ -238,7 +272,7 @@ internal static class StartupUpdateProbe
             {
                 await Probe(root);
                 await ManualReview(root);
-                Console.WriteLine("Startup and manual notes, consent, saved preference, silent checks and cancellation races passed.");
+                Console.WriteLine("Startup delay, release notes, consent, saved preference, silent checks and cancellation races passed.");
                 app.Shutdown(0);
             }
             catch (Exception error) { Console.Error.WriteLine(error); app.Shutdown(1); }

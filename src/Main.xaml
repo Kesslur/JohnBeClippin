@@ -22,6 +22,17 @@
       <GradientStop Color="#C1ADFF" Offset="0"/>
       <GradientStop Color="#A89AFF" Offset="1"/>
     </LinearGradientBrush>
+    <!-- WPF shows this cue for keyboard navigation without outlining mouse clicks. -->
+    <Style x:Key="KeyboardFocus" TargetType="Control">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Control">
+            <Border BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="10"
+                    Margin="-2" IsHitTestVisible="False"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Rail" TargetType="RepeatButton">
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="IsTabStop" Value="False"/>
@@ -36,6 +47,7 @@
       </Setter>
     </Style>
     <Style TargetType="Slider">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
       <Setter Property="Foreground" Value="{StaticResource Accent}"/>
       <Setter Property="Background" Value="#44475A"/>
       <Setter Property="MinHeight" Value="22"/>
@@ -73,10 +85,8 @@
                                 Background="{TemplateBinding Background}"/>
                 </Track.IncreaseRepeatButton>
               </Track>
-              <Border x:Name="focus" BorderThickness="1" CornerRadius="5" IsHitTestVisible="False"/>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="BorderBrush" Value="{StaticResource Ink}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="body" Property="Opacity" Value=".45"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -163,6 +173,7 @@
       <Setter Property="Data" Value="M1.5 4.5 H16.5 M6 4 V2.5 Q6 1.5 7 1.5 H11 Q12 1.5 12 2.5 V4 M3.5 5 L4.3 15.5 Q4.4 17 6 17 H12 Q13.6 17 13.7 15.5 L14.5 5 M7 8 V13.5 M11 8 V13.5"/>
     </Style>
     <Style TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="Background" Value="{StaticResource Control}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
@@ -186,7 +197,6 @@
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="glow" Property="Opacity" Value=".085"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value=".73"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value=".43"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#EEEEFF"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -552,11 +562,11 @@
                   <Grid Margin="0,10,0,0">
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="Check for updates at startup" FontWeight="SemiBold"/>
-                      <TextBlock Text="Ask before downloading." Style="{StaticResource Small}" Margin="0,3,0,0"/>
+                      <TextBlock Text="Check 30 seconds after launch." Style="{StaticResource Small}" Margin="0,3,0,0"/>
                     </StackPanel>
                     <Button x:Name="AutoUpdates" HorizontalAlignment="Right" Style="{StaticResource Quiet}"
                             AutomationProperties.Name="Check for updates at startup"
-                            ToolTip="Ask before downloading and installing a new version">
+                            ToolTip="Check GitHub 30 seconds after launch. You decide whether to install.">
                       <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="AutoUpdateState" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <Border x:Name="AutoUpdateSwitch" Width="34" Height="19" CornerRadius="10">
@@ -565,8 +575,8 @@
                       </StackPanel>
                     </Button>
                   </Grid>
-                  <Border Height="1" Background="{StaticResource Rule}" Margin="0,13"/>
-                  <TextBlock x:Name="OptionsStatus" TextWrapping="Wrap" Style="{StaticResource Small}"/>
+                  <TextBlock x:Name="OptionsStatus" Visibility="Collapsed" Margin="0,12,0,0" TextWrapping="Wrap"
+                             Style="{StaticResource Small}" Foreground="{StaticResource Amber}"/>
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>

@@ -36,8 +36,9 @@ namespace JohnBeClippin
             Label("StartupState").Text = settings.StartWithWindows ? "On" : "Off";
             Box("StartupSwitch").Background = settings.StartWithWindows ? Color("Accent") : Color("Muted");
             Find<FrameworkElement>("StartupKnob").HorizontalAlignment = settings.StartWithWindows ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            Label("OptionsStatus").Text = settingsError ?? "Changes are saved automatically.";
-            Label("OptionsStatus").Foreground = settingsError == null ? Color("Muted") : Brushes.Orange;
+            var optionsStatus = Label("OptionsStatus");
+            optionsStatus.Text = settingsError ?? "";
+            optionsStatus.Visibility = Show(!String.IsNullOrWhiteSpace(settingsError));
             var seconds = Find<TextBox>("Seconds");
             if (!seconds.IsKeyboardFocusWithin) seconds.Text = settings.Seconds.ToString();
             Label("SaveText").Text = "Save last " + settings.Seconds + "s";
