@@ -629,6 +629,10 @@ internal static class UiProbe
             Check(discordLength.IsEnabled && discordLength.ActualWidth > 40 &&
                 duration.Maximum == 10 && duration.Value == 10 &&
                 lanes.All(w => w.End-w.Start == 10*History.Rate),"Ten-second cut and visible Discord preset");
+            var discordWarning = (FrameworkElement)editor.FindName("DiscordWarning");
+            Check(discordWarning.Visibility == Visibility.Visible && discordWarning.ActualWidth > 0 &&
+                discordWarning.ActualHeight > 0 && ((Button)editor.FindName("Export")).IsEnabled,
+                "Show the Discord warning without blocking the ten-second mix export");
             var removeClip = (Button)editor.FindName("EditorDelete");
             Check(removeClip != null && removeClip.ActualWidth > 50,"Visible editor Delete button");
             removeClip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -677,6 +681,7 @@ internal static class UiProbe
             begin = lanes[0].Start;
             Check(duration.Value == 4.9 && lanes.All(w => w.Start == begin && w.End-begin == Clips.DiscordLimit),
                 "Discord preset applies exactly 4.9 seconds to all tracks");
+            Check(discordWarning.Visibility != Visibility.Visible,"Discord preset clears the length warning");
             part = Start(shell,previewButton,Clips.Selection(chosenPcm,begin,Clips.DiscordLimit));
             duration.Value = 1.75;
             Check(lanes.All(w => w.Start == begin && w.End - w.Start == 77175),"Shared fine-grained trim");
@@ -726,7 +731,16 @@ internal static class UiProbe
             var wave = (Wave)editor.FindName("Wave0");
             Until(() => wave.HasPeaks,"Open a standalone WAV");
             Check(wave.IsSelected && wave.Start == 0 && wave.End == Clips.Limit,"Select the first ten seconds of an import");
+            discordWarning = (FrameworkElement)editor.FindName("DiscordWarning");
             wave.Start = 2 * History.Rate;
+            // Check individual frames before rounding the duration for display.
+            foreach (int delta in new[] { -1, 1, 0 })
+            {
+                wave.End = wave.Start + Clips.DiscordLimit + delta;
+                wave.Edited();
+                Check((discordWarning.Visibility == Visibility.Visible) == (delta > 0),
+                    "Discord warning follows exact waveform length at frame offset " + delta);
+            }
             wave.End = wave.Start + Clips.Limit;
             wave.Edited();
             ((Button)editor.FindName("DiscordLength")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -757,6 +771,8 @@ internal static class UiProbe
             wave = (Wave)editor.FindName("Wave0");
             Until(() => wave.HasPeaks,"Reopen exported MP3");
             Check(wave.End == roundtrip.Length/2, "Short MP3 loads at its own duration");
+            Check(((FrameworkElement)editor.FindName("DiscordWarning")).Visibility != Visibility.Visible,
+                "Opening a short MP3 leaves the Discord warning hidden");
             ((Slider)editor.FindName("Duration")).Value = .25;
             ((Button)editor.FindName("DiscordLength")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(wave.Start == 0 && wave.End == roundtrip.Length/2,"Discord clamps to the exact short MP3 length");

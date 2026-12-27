@@ -105,6 +105,7 @@ internal static class EditorStress
         Until(() => waves.All(w=>w.HasPeaks),"Canceled load clobbered latest clip");
         var length = Named<Slider>("Duration");
         var discord = Named<Button>("DiscordLength");
+        var warning = Named<FrameworkElement>("DiscordWarning");
         var shift = ((DockPanel)length.Parent).Children.OfType<Button>().Where(b => b != discord).ToArray();
         Check(shift.Length==2,"Time adjustment buttons");
         var random = new Random(207);
@@ -130,6 +131,8 @@ internal static class EditorStress
             Check(sample.Start>=0 && sample.End<=13*Rate && sample.End-sample.Start>=Rate/10 &&
                 sample.End-sample.Start<=Clips.Limit,"Trim bounds");
             Check(waves.All(w => w.Start==sample.Start && w.End==sample.End),"Synchronized selection");
+            Check((warning.Visibility == Visibility.Visible) == (sample.End-sample.Start > Clips.DiscordLimit),
+                "Discord warning follows the selection across track switches, length changes and shifts");
         }
 
         shell.Edit(shortClip);

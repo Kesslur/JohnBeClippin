@@ -40,6 +40,7 @@ namespace JohnBeClippin
         Wave detail;
         TextBlock detailTime;
         int detailStart;
+        TextBlock lengthLimit, discordWarning;
         TextBlock range, duration, rulerStart, rulerQuarter, rulerMid, rulerThreeQuarters, rulerEnd, exportName;
         Button preview, export, discordLength;
         Slider length;
@@ -372,11 +373,20 @@ namespace JohnBeClippin
             root.RegisterName("DiscordLength",discordLength);
             DockPanel.SetDock(discordLength,Dock.Right);
             top.Children.Add(discordLength);
-            var limit = Text("10 s max",true);
-            limit.Width = 71;
-            limit.TextAlignment = TextAlignment.Center;
-            DockPanel.SetDock(limit,Dock.Right);
-            top.Children.Add(limit);
+            lengthLimit = Text("10 s max",true);
+            lengthLimit.Width = 71;
+            lengthLimit.TextAlignment = TextAlignment.Center;
+            DockPanel.SetDock(lengthLimit,Dock.Right);
+            top.Children.Add(lengthLimit);
+            discordWarning = Text("⚠  Too long for Discord",true);
+            discordWarning.Foreground = Color("Amber");
+            discordWarning.Margin = new Thickness(8,0,6,0);
+            discordWarning.Visibility = Visibility.Collapsed;
+            discordWarning.ToolTip = "Choose Discord 4.9 s to shorten this cut, or export it at its current length.";
+            AutomationProperties.SetLiveSetting(discordWarning,AutomationLiveSetting.Polite);
+            root.RegisterName("DiscordWarning",discordWarning);
+            DockPanel.SetDock(discordWarning,Dock.Right);
+            top.Children.Add(discordWarning);
             range = Text("Reading tracks…");
             range.FontWeight = FontWeights.SemiBold;
             top.Children.Add(range);
@@ -388,6 +398,7 @@ namespace JohnBeClippin
             controls.Children.Add(name);
             length = new Slider { IsEnabled = false, Minimum=.1, Maximum=Clips.Limit / (double)History.Rate, SmallChange=.05, LargeChange=.5,
                 IsMoveToPointEnabled=true, VerticalAlignment=VerticalAlignment.Center };
+            length.ToolTip = "Set the selection length up to 10 seconds";
             root.RegisterName("Duration",length);
             AutomationProperties.SetName(length,"Selection length in seconds");
             length.ValueChanged += delegate
@@ -708,7 +719,12 @@ namespace JohnBeClippin
                 updating = true;
                 length.Value = selectionFrames/44100.0;
                 updating = false;
-                duration.Text = String.Format("{0:0.00#} s",length.Value);
+                bool tooLong = selectionFrames > Clips.DiscordLimit;
+                discordWarning.Visibility = tooLong ? Visibility.Visible : Visibility.Collapsed;
+                lengthLimit.Visibility = tooLong ? Visibility.Collapsed : Visibility.Visible;
+                // A cut just one frame over the threshold would otherwise read 4.90 s.
+                bool nearLimit = tooLong && Math.Round(length.Value,3) == Clips.DiscordLimit / (double)History.Rate;
+                duration.Text = String.Format(nearLimit ? "{0:0.00###} s" : "{0:0.00#} s",length.Value);
             }
             range.Text = String.Format("Selection     {0:0.00#} s   →   {1:0.00#} s",start/44100.0,end/44100.0);
         }

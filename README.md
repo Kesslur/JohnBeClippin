@@ -52,6 +52,7 @@ The play button beside a recent clip plays the full recording and shows progress
 - Point at a sound and **scroll up** to zoom in or **scroll down** to zoom out. All tracks stay aligned. A quarter-second view lets you place the trim handles precisely. Hold **Shift** and scroll to pan, or choose **Fit** to restore the full clip. You can also use **+** and **−** to zoom around the selection.
 - For recordings over 30 seconds, **Fine trim** magnifies 12 seconds around the cut. You can zoom this waveform independently. Click a waveform to move there, then adjust the selection in the enlarged view.
 - **Length** adjusts the highlighted section up to 10 seconds. Click **Discord 4.9 s** to set the cut to 4.9 seconds, or the whole clip if it’s shorter. You can still adjust the length afterward.
+- An amber **Too long for Discord** warning appears above 4.9 seconds. It clears when you shorten the cut. You can still preview and export a longer MP3.
 - On a fresh recording, the Discord preset keeps the last sound in the cut. It keeps the end of a selection that reaches the end of a recording. For other manual cuts and imports, it keeps your start point when there’s room.
 - **Preview** plays exactly the highlighted section. Changing the selection stops that preview.
 - The amber line and clock follow the audio across all tracks. The fine-trim view shows the same line while playback is inside its time range. Click **Stop** to end playback.
