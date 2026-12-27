@@ -191,7 +191,9 @@ namespace JohnBeClippin
 
     internal static class Clips
     {
-        public const int Limit = History.Rate * 49 / 10;
+        public const int Limit = History.Rate * 10;
+        // Automatic MP3s and the Discord preset leave room for encoder padding.
+        public const int DiscordLimit = History.Rate * 49 / 10;
         const int Rate = History.Rate;
         static readonly object Encoder = new object();
 
@@ -262,7 +264,7 @@ namespace JohnBeClippin
             if (cuts.Count == 0) Directory.CreateDirectory(folder);
             WriteWave(Path.Combine(folder, name + ".wav"),data);
             int start = AutoStart(data);
-            cuts.Add(name,Selection(data,start,Math.Min(Limit,data.Length/2-start)));
+            cuts.Add(name,Selection(data,start,Math.Min(DiscordLimit,data.Length/2-start)));
         }
 
         static short[] StageApps(Take take, string folder, Dictionary<string,short[]> cuts, bool needPc)
@@ -357,23 +359,23 @@ namespace JohnBeClippin
         public static int AutoStart(short[] audio)
         {
             int count = audio.Length / 2;
-            if (count <= Limit) return 0;
+            if (count <= DiscordLimit) return 0;
             for (int i = count - 1; i >= 0; i--)
                 if (Math.Abs((int)audio[i * 2]) > 32 || Math.Abs((int)audio[i * 2 + 1]) > 32)
                     return AutoStart(count, i);
             return AutoStart(count, -1);
         }
 
-        internal static int AutoStart(int count, int lastSound)
+        internal static int AutoStart(int count, int lastSound, int limit = DiscordLimit)
         {
             int end = lastSound < 0 ? count : Math.Min(count, lastSound + Rate / 10);
-            return Math.Max(0, end - Limit);
+            return Math.Max(0, end - limit);
         }
 
         public static short[] Selection(short[] data, int start, int length)
         {
             if (length <= 0 || start < 0 || length > Limit || start > data.Length / 2 - length)
-                throw new ArgumentException("Select up to 4.9 seconds of audio.");
+                throw new ArgumentException("Select up to 10 seconds of audio.");
             short[] samples = new short[length * 2];
             Buffer.BlockCopy(data, start * 4, samples, 0, length * 4);
             FadeEdges(samples,0,length,length);

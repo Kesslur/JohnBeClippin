@@ -7,6 +7,7 @@ using JohnBeClippin;
 internal static class Mp3Probe
 {
     const int Rate = 44100;
+    const int DiscordFrames = Rate * 49 / 10;
 
     static double Inspect(byte[] mp3)
     {
@@ -48,8 +49,11 @@ internal static class Mp3Probe
             timer.Stop();
             byte[] bytes = File.ReadAllBytes(path);
             double seconds = Inspect(bytes);
-            if (seconds < (double)frameCount / Rate || seconds > 5 || bytes.Length > 512000)
-                throw new InvalidDataException("Duration or file size outside soundboard bounds.");
+            double input = (double)frameCount / Rate;
+            // Allow encoder padding, retaining the five-second ceiling for Discord cuts.
+            if (seconds < input || seconds > input + 0.1 || (frameCount <= DiscordFrames && seconds > 5) ||
+                bytes.Length > 512000)
+                throw new InvalidDataException("Unexpected encoded duration or file size.");
             Console.WriteLine("{0} input frames, {1:F4} s with padding, {2} bytes, {3} ms elapsed",
                 frameCount, seconds, bytes.Length, timer.ElapsedMilliseconds);
         }
@@ -61,7 +65,8 @@ internal static class Mp3Probe
     {
         try
         {
-            foreach (int frames in new int[] { Rate / 10, Rate, Rate * 3 + 17, Rate * 49 / 10 - 1, Rate * 49 / 10 })
+            foreach (int frames in new int[] { Rate / 10, Rate, Rate * 3 + 17, DiscordFrames - 1, DiscordFrames,
+                DiscordFrames + 1, Rate * 10 - 1, Rate * 10 })
                 Encode(frames);
             try { Mp3.Write("invalid.mp3", new short[3]); }
             catch (ArgumentException) { return 0; }

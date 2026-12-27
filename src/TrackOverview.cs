@@ -10,7 +10,7 @@ namespace JohnBeClippin
     {
         public const int Bars = 119;
         public readonly int[] Peaks = new int[Bars];
-        public readonly int Frames, SuggestedStart;
+        public readonly int Frames, SuggestedStart, DiscordStart;
         readonly string path;
         readonly DateTime modified;
         readonly short[] importedPcm;
@@ -83,7 +83,8 @@ namespace JohnBeClippin
                     int group = i / GroupSize;
                     if (detailPeaks[i] > groupPeaks[group]) groupPeaks[group] = detailPeaks[i];
                 }
-                SuggestedStart = imported ? 0 : Clips.AutoStart(Frames,last);
+                SuggestedStart = imported ? 0 : Clips.AutoStart(Frames,last,Clips.Limit);
+                DiscordStart = imported ? 0 : Clips.AutoStart(Frames,last);
             }
         }
 
@@ -190,7 +191,7 @@ namespace JohnBeClippin
             if (importedPcm != null)
             {
                 if (count < 1 || count > Clips.Limit || start < 0 || start > Frames-count)
-                    throw new InvalidDataException("Choose a valid selection up to 4.9 seconds long.");
+                    throw new InvalidDataException("Choose a valid selection up to 10 seconds long.");
                 var selection = new short[count*2];
                 Buffer.BlockCopy(importedPcm,start*4,selection,0,count*4);
                 return selection;

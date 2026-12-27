@@ -14,7 +14,7 @@ Copyright © 2026 Kesslur. JohnBeClippin is free software under the [GNU General
 2. Leave **Split by app** on beside **PC audio** to keep separate tracks. The **−** and **+** buttons and the up and down arrows in **Clip length** change it by five seconds. You can also type any whole number from 1 to 300. Enter **300** for a five-minute replay. Existing settings stay in place.
 3. Press **Home** to save the previous 15 seconds with the defaults. To change the shortcut, click **Save hotkey** and press a key or combination. Esc cancels. Windows reserves F12 and some other shortcuts.
 4. Open **Clips folder** or click the folder icon on a recent clip. Each timestamped folder has short MP3s for the audible sources and full-length WAVs in **Tracks**.
-5. For a different moment, choose **Trim & export**. Check the tracks you want, then drag the highlight to move it or drag either edge to trim. **Preview** and **Export** use the same tracks and time range. Export creates a new MP3 and selects it in Explorer.
+5. For a different moment, choose **Trim & export**. Check the tracks you want, then drag the highlight to move it or drag either edge to trim. Set **Length** up to 10 seconds, or click **Discord 4.9 s** for Soundboard. **Preview** and **Export** use the same tracks and time range. Export creates a new MP3 and selects it in Explorer.
 6. In [Discord](https://discord.com/blog/how-to-use-the-discord-soundboard-add-more-sounds), open **Server Settings → Soundboard → Upload Sound** and select your MP3. Your account needs permission in that server.
 
 ![First launch showing the proposed folder and Browse button](docs/first-run.png)
@@ -51,7 +51,9 @@ The play button beside a recent clip plays the full recording and shows progress
 - **Play** starts the checked tracks at the beginning and continues to the end. You can adjust the selection as you listen.
 - Point at a sound and **scroll up** to zoom in or **scroll down** to zoom out. All tracks stay aligned. A quarter-second view lets you place the trim handles precisely. Hold **Shift** and scroll to pan, or choose **Fit** to restore the full clip. You can also use **+** and **−** to zoom around the selection.
 - For recordings over 30 seconds, **Fine trim** magnifies 12 seconds around the cut. You can zoom this waveform independently. Click a waveform to move there, then adjust the selection in the enlarged view.
-- **Preview** plays exactly the highlighted section, up to 4.9 seconds. Changing the selection stops that preview.
+- **Length** adjusts the highlighted section up to 10 seconds. Click **Discord 4.9 s** to set the cut to 4.9 seconds, or the whole clip if it’s shorter. You can still adjust the length afterward.
+- On a fresh recording, the Discord preset keeps the last sound in the cut. It keeps the end of a selection that reaches the end of a recording. For other manual cuts and imports, it keeps your start point when there’s room.
+- **Preview** plays exactly the highlighted section. Changing the selection stops that preview.
 - The amber line and clock follow the audio across all tracks. The fine-trim view shows the same line while playback is inside its time range. Click **Stop** to end playback.
 
 ![Zooming and trimming a two-track clip](docs/zoom.png)
@@ -85,7 +87,7 @@ Click **Open clip** beside Recent clips, press **Ctrl+O**, or drop an audio file
 
 - Select or drop multiple files to mix synchronized speakers, a stream or other separately recorded sources. The editor names each track after its file and aligns their starts at zero. Shorter tracks have silence at the end. Choose up to 16 files and 10 minutes of audio in total. Individual recordings need the same starting point.
 - Click the waveform to center the selection, or drag the highlight to move it across all tracks. The highlight follows the latest mouse position each frame and lands where you release it. Drag either end to trim, or use the length slider to set the duration. The arrow buttons shift the selection by 0.1 seconds. For files over 30 seconds, **Fine trim** magnifies a 12-second window around the selection.
-- Use **Preview** to check the cut, then **Export Soundboard MP3**. The editor selects the new MP3 in Explorer. Exports from standalone files go in **Clips folder → Exports**, leaving your source unchanged. The editor releases its decoded audio when you leave.
+- Use **Preview** to check the cut, then **Export MP3**. The editor selects the new MP3 in Explorer. Exports from standalone files go in **Clips folder → Exports**, leaving your source unchanged. The editor releases its decoded audio when you leave.
 - To reopen a multitrack recording, drop its entire clip folder or open an original WAV in its **Tracks** folder. The editor restores the other channels. Exports from a recording stay in that recording's folder.
 
 ![Fine trimming an imported audio file in the Soundboard editor](docs/detail.png)

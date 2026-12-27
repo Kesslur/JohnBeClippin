@@ -79,15 +79,33 @@ internal static class EditorStress
             if (i%3==0) Click(Named<Button>("EditorBack"));
         }
 
+        var pause = new short[2*16*Rate];
+        pause[2*12*Rate] = 1234;
+        var path = Path.Combine(folder,"Pause before save.wav");
+        Clips.WriteWave(path,pause);
+        shell.Edit(Fixture(folder,path));
+        Until(() => Named<Wave>("Wave0").HasPeaks,"Load a recording ending in silence");
+        var paused = Named<Wave>("Wave0");
+        int end = 12*Rate+Rate/10;
+        Check(paused.Start == end-Clips.Limit && paused.End == end,"Initial cut includes final sound");
+        Click(Named<Button>("DiscordLength"));
+        Check(paused.Start == end-Clips.DiscordLimit && paused.End == end,"Keep the latest sound after a pause");
+        paused.Start = Rate;
+        paused.End = 2*Rate;
+        paused.Edited();
+        Click(Named<Button>("DiscordLength"));
+        Check(paused.Start == Rate && paused.End == Rate+Clips.DiscordLimit,"Expand a manual cut at its start");
+
         var many = Fixture(folder,Enumerable.Range(0,12)
-            .Select(i => MakeWave(folder,"App - " + i,7*Rate)).ToArray());
+            .Select(i => MakeWave(folder,"App - " + i,13*Rate)).ToArray());
         shell.Edit(many);
         var waves = Enumerable.Range(0,12).Select(i => Named<Wave>("Wave"+i)).ToArray();
         var buttons = Enumerable.Range(0,12).Select(i => Named<Button>("Solo"+i)).ToArray();
         var include = Enumerable.Range(0,12).Select(i => Named<Button>("Track"+i)).ToArray();
         Until(() => waves.All(w=>w.HasPeaks),"Canceled load clobbered latest clip");
         var length = Named<Slider>("Duration");
-        var shift = ((DockPanel)length.Parent).Children.OfType<Button>().ToArray();
+        var discord = Named<Button>("DiscordLength");
+        var shift = ((DockPanel)length.Parent).Children.OfType<Button>().Where(b => b != discord).ToArray();
         Check(shift.Length==2,"Time adjustment buttons");
         var random = new Random(207);
         for (int n=0; n<1000; n++)
@@ -101,10 +119,15 @@ internal static class EditorStress
                 "Add a track while retaining solo source");
             Click(include[index]);
             Check(waves[added].IsSelected && !waves[index].IsSelected,"Remove one of two selected tracks");
-            length.Value = n%7 == 0 ? .1 : n%7 == 1 ? 4.9 : .1+random.NextDouble()*4.8;
+            if (n%7 == 2)
+            {
+                Click(discord);
+                Check(waves[index].End-waves[index].Start == Clips.DiscordLimit,"Exact preset after switching tracks");
+            }
+            else length.Value = n%7 == 0 ? .1 : n%7 == 1 ? 10 : .1+random.NextDouble()*9.9;
             Click(shift[n%2]);
             var sample = waves[index];
-            Check(sample.Start>=0 && sample.End<=7*Rate && sample.End-sample.Start>=Rate/10 &&
+            Check(sample.Start>=0 && sample.End<=13*Rate && sample.End-sample.Start>=Rate/10 &&
                 sample.End-sample.Start<=Clips.Limit,"Trim bounds");
             Check(waves.All(w => w.Start==sample.Start && w.End==sample.End),"Synchronized selection");
         }
@@ -112,7 +135,8 @@ internal static class EditorStress
         shell.Edit(shortClip);
         Until(() => Named<Wave>("Wave0").HasPeaks,"Minimum clip load");
         length = Named<Slider>("Duration");
-        length.Value = 4.9;
+        length.Value = 10;
+        Click(Named<Button>("DiscordLength"));
         Check(Named<Wave>("Wave0").Start==0 && Named<Wave>("Wave0").End==Rate/10,"Clamp minimum clip");
     }
 
@@ -139,7 +163,14 @@ internal static class EditorStress
             Check(detail.HasPeaks && detail.End == 12*Rate && detail.Start == 12*Rate-Clips.Limit,
                 "Fine trim at the end of the five-minute recording");
             var length = Named<Slider>("Duration");
-            var shifts = ((DockPanel)length.Parent).Children.OfType<Button>().ToArray();
+            var discord = Named<Button>("DiscordLength");
+            Click(discord);
+            Check(good.Start==LongFrames-Clips.DiscordLimit && good.End==LongFrames &&
+                detail.End==12*Rate && detail.Start==12*Rate-Clips.DiscordLimit,
+                "Discord keeps the latest audio in a tail selection and synchronizes fine trim");
+            length.Value = 10;
+            Check(good.End==LongFrames && good.Start==LongFrames-Clips.Limit,"Restore ten seconds at the end");
+            var shifts = ((DockPanel)length.Parent).Children.OfType<Button>().Where(b => b != discord).ToArray();
             for (int i=0; i<LongFrames/4410+5; i++) Click(shifts[1]);
             Check(good.Start==0 && good.End==Clips.Limit,"Clamp beginning");
             Check(detail.Start==0 && detail.End==Clips.Limit,"Fine trim tracks the beginning");
@@ -147,7 +178,8 @@ internal static class EditorStress
             Check(good.Start==LongFrames-Clips.Limit && good.End==LongFrames,"Clamp end");
             shell.Edit(Fixture(folder,absent,broken));
             Until(()=>Named<Border>("TrackRow1").ToolTip != null,"All-broken load settled");
-            Check(!Named<Button>("Export").IsEnabled && !Named<Slider>("Duration").IsEnabled,"Block broken export");
+            Check(!Named<Button>("Export").IsEnabled && !Named<Slider>("Duration").IsEnabled &&
+                !Named<Button>("DiscordLength").IsEnabled,"Disable editing for an unreadable clip");
         }
     }
 
@@ -155,7 +187,7 @@ internal static class EditorStress
     {
         var track = new TrackOverview(path,CancellationToken.None);
         Check(track.Frames == LongFrames && track.SuggestedStart == LongFrames-Clips.Limit,
-            "Load five-minute WAV and suggest the final 4.9 seconds");
+            "Load five-minute WAV and suggest the final ten seconds");
         var peaks = new int[TrackOverview.Bars];
         track.DetailPeaks(LongFrames - 12*Rate, 12*Rate, peaks);
         Check(peaks.Last()==Int16.MaxValue,"Show the last peak of the recording");

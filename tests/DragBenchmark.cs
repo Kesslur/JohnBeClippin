@@ -84,7 +84,7 @@ internal static class DragBenchmark
             (int)Math.Ceiling((offset.Y+wave.ActualHeight)*Scale),96*Scale,96*Scale,PixelFormats.Pbgra32);
         var layout = new long[Samples];
         var total = new long[Samples];
-        // Warm up, then sweep the entire clip and back while preserving the 4.9 s cut.
+        // Warm up, then sweep the entire clip and back while preserving the 10 s cut.
         const int half = Samples/2;
         for (int i=-4; i<Samples; i++)
         {

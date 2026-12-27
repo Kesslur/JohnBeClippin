@@ -92,7 +92,7 @@ internal static class SliderProbe
             Exercise(window,105,-24,24,1);
             Exercise(window,310,-24,24,1);
             Exercise(window,290,0,100,5);
-            Exercise(window,370,.1,4.9,.05);
+            Exercise(window,370,.1,10,.05);
             Picker(window);
             window.Close();
             Console.WriteLine("Slider layouts passed for tracks, master, sound volume and trim length. Dark picker states passed.");

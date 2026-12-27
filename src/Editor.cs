@@ -41,9 +41,9 @@ namespace JohnBeClippin
         TextBlock detailTime;
         int detailStart;
         TextBlock range, duration, rulerStart, rulerQuarter, rulerMid, rulerThreeQuarters, rulerEnd, exportName;
-        Button preview, export;
+        Button preview, export, discordLength;
         Slider length;
-        int selectionFrames;
+        int selectionFrames, initialStart, discordStart;
         bool updating, exporting;
         CancellationTokenSource pendingRead;
 
@@ -358,20 +358,35 @@ namespace JohnBeClippin
             var tools = new Border { Style = Style("Panel"), Padding = new Thickness(18,15,18,16),
                 Margin = new Thickness(0,12,0,0) };
             root.Children.Add(tools);
-            var top = new Grid();
+            var top = new DockPanel();
+            discordLength = Button("Discord  4.9 s", SetDiscordLength);
+            discordLength.IsEnabled = false;
+            discordLength.Width = 137;
+            discordLength.FontSize = 13;
+            discordLength.Padding = new Thickness(3,4,3,4);
+            discordLength.Margin = new Thickness(7,0,0,0);
+            discordLength.Foreground = Color("Accent");
+            discordLength.Background = Color("SoftAccent");
+            discordLength.ToolTip = "Set the selection to 4.9 seconds for Discord Soundboard, or the whole clip if shorter";
+            AutomationProperties.SetName(discordLength,"Set selection to 4.9 seconds for Discord");
+            root.RegisterName("DiscordLength",discordLength);
+            DockPanel.SetDock(discordLength,Dock.Right);
+            top.Children.Add(discordLength);
+            var limit = Text("10 s max",true);
+            limit.Width = 71;
+            limit.TextAlignment = TextAlignment.Center;
+            DockPanel.SetDock(limit,Dock.Right);
+            top.Children.Add(limit);
             range = Text("Reading tracks…");
             range.FontWeight = FontWeights.SemiBold;
-            var limit = Text("4.9 s max",true);
-            limit.HorizontalAlignment = HorizontalAlignment.Right;
             top.Children.Add(range);
-            top.Children.Add(limit);
             panel.Children.Add(top);
 
             var controls = new DockPanel { Margin = new Thickness(0,10,0,5) };
             var name = Text("Length",true);
             name.Width = 61;
             controls.Children.Add(name);
-            length = new Slider { IsEnabled = false, Minimum=.1, Maximum=4.9, SmallChange=.05, LargeChange=.5,
+            length = new Slider { IsEnabled = false, Minimum=.1, Maximum=Clips.Limit / (double)History.Rate, SmallChange=.05, LargeChange=.5,
                 IsMoveToPointEnabled=true, VerticalAlignment=VerticalAlignment.Center };
             root.RegisterName("Duration",length);
             AutomationProperties.SetName(length,"Selection length in seconds");
@@ -499,13 +514,15 @@ namespace JohnBeClippin
                 fineView = new TimelineView(DetailFrames);
                 UpdateRuler();
                 updating = true;
-                length.Minimum = Math.Min(.1,frames/44100.0);
-                length.Maximum = Math.Min(4.9,frames/44100.0);
+                length.Minimum = Math.Min(.1,frames / (double)History.Rate);
+                length.Maximum = Math.Min(Clips.Limit,frames) / (double)History.Rate;
                 updating = false;
-                length.IsEnabled = true;
+                discordLength.IsEnabled = length.IsEnabled = true;
                 RefreshMix();
-                int first = tracks.Where(l => l.Included).Max(l => l.Wave.Start);
-                SetRange(first,Math.Min(frames,first+Clips.Limit));
+                var mix = Included();
+                initialStart = mix.Max(l => l.Source.SuggestedStart);
+                discordStart = mix.Max(l => l.Source.DiscordStart);
+                SetRange(initialStart,Math.Min(frames,initialStart+Clips.Limit));
             }
             finally
             {
@@ -558,11 +575,11 @@ namespace JohnBeClippin
             export.IsEnabled = mix.Length > 0 && !exporting;
             string title = mix.Length == 1 ? mix[0].Title : "mix";
             exportName.Text = mix.Length == 0 ? "Select a track" : mix.Length > 1 ?
-                "Export mix MP3" : editing.Imported ? "Export Soundboard MP3" : "Export " + title + " MP3";
+                "Export mix MP3" : editing.Imported ? "Export MP3" : "Export " + title + " MP3";
             string names = String.Join(", ",mix.Select(l => l.Title));
             export.ToolTip = names.Length == 0 ? exportName.Text : "Export " + names;
             playFull.ToolTip = "Play " + names + " from start to finish";
-            preview.ToolTip = "Preview the highlighted selection (up to 4.9 seconds)";
+            preview.ToolTip = "Preview the highlighted selection (up to 10 seconds)";
             AutomationProperties.SetName(playFull, "Play full " + title);
             AutomationProperties.SetName(export, exportName.Text);
             AutomationProperties.SetName(preview, "Preview " + title);
@@ -630,6 +647,25 @@ namespace JohnBeClippin
             }
             else return;
             e.Handled = true;
+        }
+
+        void SetDiscordLength()
+        {
+            if (selected == null) return;
+            var wave = selected.Wave;
+            int count = Math.Min(frames,Clips.DiscordLimit);
+            int start = Math.Min(wave.Start,frames-count);
+            if (!editing.Imported)
+            {
+                // For the original suggested cut, keep the last sound even if
+                // there was a pause before the hotkey. Keep manual cuts in place.
+                if (wave.Start == initialStart && wave.End-wave.Start == Math.Min(frames,Clips.Limit))
+                    start = discordStart;
+                else if (wave.End == frames)
+                    start = frames-count;
+            }
+            if (start != wave.Start || start+count != wave.End)
+                SetRange(start,start+count,true);
         }
 
         void Shift(int amount)
@@ -707,7 +743,7 @@ namespace JohnBeClippin
                 });
                 if (button == export && lanes != null && !quitAfterWrite)
                 {
-                    Toast("New Soundboard MP3 saved.");
+                    Toast("New MP3 saved.");
                     if (!offline) Browse(file);
                 }
             }

@@ -83,7 +83,7 @@ internal static class AudioPlaybackProbe
         try
         {
             ClipSound.Play(new short[Rate/5],CancellationToken.None);
-            Range(5*Rate + 317,0);        // full playback exceeds the Soundboard limit
+            Range(10*Rate + 317,0);        // full playback exceeds the editor limit
             Range(Rate * 7 / 10,1931);    // selection beginning inside a longer track
             for (int i = 0; i < 5; i++) Cancel();
             Console.WriteLine("PASS rapid stop and bounded read-ahead");

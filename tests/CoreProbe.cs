@@ -109,12 +109,17 @@ internal static class CoreProbe
         int length = 7 * Rate;
         short[] data = Constant(length, 0, 0);
         data[2 * (6 * Rate) + 1] = short.MinValue;
-        Check(Clips.AutoStart(data) == 6 * Rate + Rate / 10 - Clips.Limit, "auto trim reaction gap");
+        Check(Clips.DiscordLimit == Rate * 49 / 10 && Clips.Limit == Rate * 10, "Discord and editor lengths");
+        Check(Clips.AutoStart(data) == 6 * Rate + Rate / 10 - Clips.DiscordLimit, "auto trim reaction gap");
         data[0] = -400;
         data[data.Length - 2] = 200;
-        Check(Clips.AutoStart(data) == length - Clips.Limit, "auto trim at end");
+        Check(Clips.AutoStart(data) == length - Clips.DiscordLimit, "auto trim at end");
         Check(Clips.AutoStart(new short[Rate]) == 0, "short trim");
-        Reject<ArgumentException>(() => Clips.Selection(data, 0, Clips.Limit + 1), "oversized selection");
+        var longer = Constant(12 * Rate, 800, -800);
+        Check(Clips.AutoStart(12 * Rate, 11 * Rate, Clips.Limit) == Rate + Rate / 10, "editor trim reaction gap");
+        foreach (int frames in new[] { Clips.DiscordLimit, Clips.DiscordLimit + 1, Clips.Limit })
+            Check(Clips.Selection(longer, Rate, frames).Length == frames * 2, "editor selection " + frames);
+        Reject<ArgumentException>(() => Clips.Selection(longer, 0, Clips.Limit + 1), "oversized selection");
         Reject<ArgumentException>(() => Clips.Selection(data, -1, 100), "negative selection");
         Reject<ArgumentException>(() => Clips.Selection(data, length - 10, 12), "selection outside clip");
         var flat = Constant(2000, 12000, -13000);
@@ -184,6 +189,12 @@ internal static class CoreProbe
         Reject<IOException>(() => Clips.Export(cut, Constant(Rate, 15, 16), 0, Rate), "prevent overwrite");
         Check(Directory.GetFiles(root).Length == 1, "clean failed temporary export");
         Reject<InvalidDataException>(() => Clips.ReadWave(cut), "reject invalid WAV");
+        string extended = Path.Combine(root, "extended.mp3");
+        var source = Constant(11 * Rate, 1200, -1200);
+        Reject<ArgumentException>(() => Clips.Export(extended, source, 0, Clips.Limit + 1), "oversized export");
+        Clips.Export(extended, source, Rate, Clips.Limit);
+        long size = new FileInfo(extended).Length;
+        Check(size >= 200000 && size < 203000, "ten-second trimmed export");
 
         take.Pc = take.Mic = null;
         take.Frames = Rate;

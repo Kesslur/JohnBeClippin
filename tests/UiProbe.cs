@@ -121,20 +121,20 @@ internal static class UiProbe
             "Coalesce 1,000 events and synchronize the entire timeline");
         wave.QueueDrag(30*px);
         wave.EndDrag(14.02*px);
-        Check(edits == 2 && wave.Start == 1202*441 && other.End == 1692*441,
+        Check(edits == 2 && wave.Start == 1202*441 && other.End == 2202*441,
             "Release wins over a queued move with sample precision");
         double grab = 12.02*px - 4;
         wave.BeginDrag(grab);
         wave.EndDrag(grab + px);
-        Check(wave.Start == 1302*441 && wave.End == 1692*441,"Left handle keeps its grab offset");
-        grab = 16.92*px + 4;
+        Check(wave.Start == 1302*441 && wave.End == 2202*441,"Left handle keeps its grab offset");
+        grab = 22.02*px + 4;
         wave.BeginDrag(grab);
         wave.EndDrag(grab - px);
-        Check(wave.Start == 1302*441 && wave.End == 1592*441,"Right handle keeps its grab offset");
+        Check(wave.Start == 1302*441 && wave.End == 2102*441,"Right handle keeps its grab offset");
         wave.BeginDrag(13.02*px - 4);
         wave.EndDrag(-15);
         Check(wave.Start == 0 && wave.End == Clips.Limit,"Slide the left handle beyond the timeline");
-        wave.BeginDrag(4.9*px + 4);
+        wave.BeginDrag(10*px + 4);
         wave.EndDrag(36*px + 15);
         Check(wave.End == 36*rate && wave.Start == wave.End - Clips.Limit,
             "Slide the right handle beyond the timeline");
@@ -148,11 +148,11 @@ internal static class UiProbe
         detail.EndDrag(detail.ActualWidth*9/12);
         Check(edits == count && wave.End == other.End && wave.Start == other.Start,
             "Cancelled drag cannot overwrite the next edit");
-        wave.BeginDrag(4*px);
-        Check(wave.Start == 4*rate-Clips.Limit/2,"Click outside the selection centers the cut");
-        wave.EndDrag(4*px);
+        wave.BeginDrag(8*px);
+        Check(wave.Start == 8*rate-Clips.Limit/2,"Click outside the selection centers the cut");
+        wave.EndDrag(8*px);
         Check(edits == count+1,"Stationary release does not reapply the same edit");
-        wave.BeginDrag(4*px);
+        wave.BeginDrag(8*px);
         wave.QueueDrag(30*px); // The next open must discard this pending edit.
     }
 
@@ -624,6 +624,11 @@ internal static class UiProbe
             toggle(2);
             toggle(1);
             Snap(window,"editor-idle");
+            var discordLength = (Button)editor.FindName("DiscordLength");
+            var duration = (Slider)editor.FindName("Duration");
+            Check(discordLength.IsEnabled && discordLength.ActualWidth > 40 &&
+                duration.Maximum == 10 && duration.Value == 10 &&
+                lanes.All(w => w.End-w.Start == 10*History.Rate),"Ten-second cut and visible Discord preset");
             var removeClip = (Button)editor.FindName("EditorDelete");
             Check(removeClip != null && removeClip.ActualWidth > 50,"Visible editor Delete button");
             removeClip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -644,8 +649,11 @@ internal static class UiProbe
             var mixExport = (Button)editor.FindName("Export");
             mixExport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Until(() => mixExport.IsEnabled && mixed.Stopped,"Export a two-track mix");
-            Check(Directory.GetFiles(clip.Folder,"Mix - cut *.mp3").Length == 1 &&
-                new ClipRemoval(clip,folder).Mp3s == 6,"Allow removing a clip with a mix, preserving deletion guards");
+            var mixFile = Directory.GetFiles(clip.Folder,"Mix - cut *.mp3").Single();
+            var mixPcm = AudioFile.Decode(mixFile,11*History.Rate,false,System.Threading.CancellationToken.None);
+            Check(mixPcm.Length >= 20*History.Rate && mixPcm.Length < 20.2*History.Rate,
+                "Ten-second mix export with encoder padding");
+            Check(new ClipRemoval(clip,folder).Mp3s == 6,"Allow removing a clip with a mix, preserving deletion guards");
             ((Button)editor.FindName("Solo2")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(lanes[2].IsSelected && !lanes[0].IsSelected && lanes[2].Start == begin,"Select app without losing range");
             var fullButton = (Button)editor.FindName("Play");
@@ -655,14 +663,21 @@ internal static class UiProbe
             Check(chosenPcm.Length > 2*Clips.Limit,"Test full playback beyond the preview duration");
             all.Advance(History.Rate);
             Until(() => lanes.All(l => l.Playhead == History.Rate),"Moving playback line over all lanes");
-            all.Advance(6*History.Rate);
-            Until(() => lanes.All(l => l.Playhead == 6*History.Rate),"Whole-track line exceeds preview duration");
+            all.Advance(11*History.Rate);
+            Until(() => lanes.All(l => l.Playhead == 11*History.Rate),"Whole-track line exceeds preview duration");
             var part = Start(shell,previewButton,Clips.Selection(chosenPcm,begin,Clips.Limit));
             Check(all.Stopped && fullButton.Content.ToString() == "Play", "Switch without overlapping playback");
             all.Advance(0);
             part.Advance(2*History.Rate);
             Until(() => lanes.All(l => l.Playhead == begin + 2*History.Rate), "Offset playback from the trim start");
-            var duration = (Slider)editor.FindName("Duration");
+            discordLength.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => part.Stopped && lanes.All(w => w.Playhead < 0),"Discord preset stops a stale preview");
+            Check(lanes[0].End == begin + Clips.Limit,
+                "Discord preserves the suggested end across solo and track changes");
+            begin = lanes[0].Start;
+            Check(duration.Value == 4.9 && lanes.All(w => w.Start == begin && w.End-begin == Clips.DiscordLimit),
+                "Discord preset applies exactly 4.9 seconds to all tracks");
+            part = Start(shell,previewButton,Clips.Selection(chosenPcm,begin,Clips.DiscordLimit));
             duration.Value = 1.75;
             Check(lanes.All(w => w.Start == begin && w.End - w.Start == 77175),"Shared fine-grained trim");
             Until(() => part.Stopped && lanes.All(w => w.Playhead < 0),"Changing trim stops a stale preview");
@@ -710,10 +725,20 @@ internal static class UiProbe
             shell.OpenClip(other);
             var wave = (Wave)editor.FindName("Wave0");
             Until(() => wave.HasPeaks,"Open a standalone WAV");
-            Check(wave.IsSelected && wave.Start == 0 && wave.End == Clips.Limit,"Show the full imported source");
+            Check(wave.IsSelected && wave.Start == 0 && wave.End == Clips.Limit,"Select the first ten seconds of an import");
             wave.Start = 2 * History.Rate;
-            wave.End = wave.Start + History.Rate * 2;
+            wave.End = wave.Start + Clips.Limit;
             wave.Edited();
+            ((Button)editor.FindName("DiscordLength")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(wave.Start == 2*History.Rate && wave.End-wave.Start == Clips.DiscordLimit,
+                "Discord preserves the start of an imported selection");
+            var discordExport = (Button)editor.FindName("Export");
+            discordExport.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Until(() => discordExport.IsEnabled,"Export the Discord preset");
+            string discordFile = Directory.GetFiles(Path.Combine(folder,"Exports"),"Studio sample - cut *.mp3").Single();
+            var discordPcm = AudioFile.Decode(discordFile,5*History.Rate,false,System.Threading.CancellationToken.None);
+            Check(discordPcm.Length >= 2*Clips.DiscordLimit && discordPcm.Length <= 10*History.Rate,
+                "Discord preset export stays within five seconds including padding");
             var importedPlay = Start(shell,(Button)editor.FindName("Play"),speech);
             importedPlay.Advance(3*History.Rate);
             Until(() => wave.Playhead == 3*History.Rate, "Imported full playback cursor");
@@ -722,7 +747,8 @@ internal static class UiProbe
             var write = (Button)editor.FindName("Export");
             write.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Until(() => write.IsEnabled,"Export a crop from an imported WAV");
-            string output = Directory.GetFiles(Path.Combine(folder,"Exports"),"Studio sample - cut *.mp3").Single();
+            string output = Directory.GetFiles(Path.Combine(folder,"Exports"),"Studio sample - cut *.mp3")
+                .Single(path => path != discordFile);
             var roundtrip = AudioFile.Decode(output,2*History.Rate,false,System.Threading.CancellationToken.None);
             Check(roundtrip.Length >= 1.24 * 88200 && roundtrip.Length < 1.36 * 88200, "Trim duration survives MP3 export");
             Check(before.SequenceEqual(File.ReadAllBytes(other)) && Clip.Recent(folder).Length == 1,
@@ -731,6 +757,9 @@ internal static class UiProbe
             wave = (Wave)editor.FindName("Wave0");
             Until(() => wave.HasPeaks,"Reopen exported MP3");
             Check(wave.End == roundtrip.Length/2, "Short MP3 loads at its own duration");
+            ((Slider)editor.FindName("Duration")).Value = .25;
+            ((Button)editor.FindName("DiscordLength")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(wave.Start == 0 && wave.End == roundtrip.Length/2,"Discord clamps to the exact short MP3 length");
             string longer = Path.Combine(folder,"Voice recording.wav");
             var three = new short[speech.Length * 3];
             for (int j = 0; j < 3; j++) speech.CopyTo(three,speech.Length*j);
